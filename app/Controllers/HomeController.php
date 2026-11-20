@@ -31,9 +31,18 @@ final class HomeController
         ), static fn(float $price): bool => $price > 0)));
         sort($priceOptions);
 
+        $featuredCars = $cars->featured(6);
+        $seo = seo_for('home');
+        $heroPath = $featuredCars[0]['image_path'] ?? null;
+        if (!empty($heroPath)) {
+            $seo['preload_image'] = car_image_best_variant($heroPath, 1200);
+            $seo['preload_srcset'] = car_image_srcset($heroPath);
+            $seo['preload_sizes'] = '100vw';
+        }
+
         view('home', [
-            'seo'          => seo_for('home'),
-            'featuredCars' => $cars->featured(6),
+            'seo'          => $seo,
+            'featuredCars' => $featuredCars,
             'categories'   => $cars->allCategories(),
             'testimonials' => $settingsService->testimonials(),
             'reviewsData'  => $reviewService->homepage((int)setting('reviews','home_limit','6')),
@@ -149,6 +158,10 @@ final class HomeController
 
         $staticPages = ['', 'fleet', 'about', 'contact', 'faq', 'requirements', 'privacy', 'terms'];
         $seoPages = (new SeoController())->pageRegistry();
+        $seoByKey = [];
+        foreach ($seoPages as $seoPage) {
+            $seoByKey[(string)($seoPage['page_key'] ?? '')] = $seoPage;
+        }
         $cars = CarService::make()->all();
 
         echo '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
@@ -156,18 +169,28 @@ final class HomeController
 
         foreach ($staticPages as $page) {
             $priority = $page === '' ? '1.0' : ($page === 'fleet' ? '0.9' : '0.6');
-            echo '  <url><loc>' . e(base_url($page)) . '</loc><changefreq>weekly</changefreq><priority>'.$priority.'</priority></url>' . "\n";
+            $viewFile = APP_ROOT . '/app/Views/' . ($page === '' ? 'home' : $page) . '.php';
+            $lastmod = is_file($viewFile) ? date('Y-m-d', filemtime($viewFile)) : '';
+            if ($lastmod === '' && !empty($seoByKey[$page]['updated_at'])) {
+                $lastmod = date('Y-m-d', strtotime((string)$seoByKey[$page]['updated_at']));
+            }
+            echo '  <url><loc>' . e(base_url($page)) . '</loc>';
+            if ($lastmod) echo '<lastmod>' . e($lastmod) . '</lastmod>';
+            echo '<changefreq>weekly</changefreq><priority>'.$priority.'</priority></url>' . "\n";
         }
 
         foreach ($seoPages as $page) {
             $pageKey = (string)($page['page_key'] ?? '');
-            if ($pageKey === '') continue;
+            if ($pageKey === '' || in_array($pageKey, $staticPages, true)) continue;
 
             $priority = ($page['page_type'] ?? '') === 'location' || ($page['page_type'] ?? '') === 'airport'
                 ? '0.9'
                 : '0.7';
+            $lastmod = !empty($page['updated_at']) ? date('Y-m-d', strtotime($page['updated_at'])) : '';
 
-            echo '  <url><loc>' . e(base_url($pageKey)) . '</loc><changefreq>weekly</changefreq><priority>'.$priority.'</priority></url>' . "\n";
+            echo '  <url><loc>' . e(base_url($pageKey)) . '</loc>';
+            if ($lastmod) echo '<lastmod>' . e($lastmod) . '</lastmod>';
+            echo '<changefreq>weekly</changefreq><priority>'.$priority.'</priority></url>' . "\n";
         }
 
         foreach ($cars as $car) {

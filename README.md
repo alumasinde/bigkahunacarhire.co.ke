@@ -26,7 +26,12 @@ includes/             Auth.php, functions.php, DbSessionHandler.php
 database/001_schema.sql   Full schema + seed data (categories, sample cars, settings)
 database/002_..., 003_... Numbered follow-up migrations — run via bin/migrate.php
 bin/migrate.php       Migration runner — tracks what's applied, runs what's new
-public/               Web root — index.php front controller, assets/, .htaccess
+bin/seed.php          Idempotent re-seed of roles, permissions, settings, sample cars
+bin/backup.php        Database + uploaded-media backup with retention
+bin/release-verify.php  Full pre-release gate (audits, tests, a11y)
+bin/check-gateways.php  Paystack / M-Pesa credential connectivity check
+bin/a11y-audit.js     axe-core accessibility audit (needs a running server)
+public_html/          Web root — index.php front controller, assets/, .htaccess
 ```
 
 ## 1. Database setup
@@ -40,6 +45,18 @@ migration after it in order, and is safe to re-run any time
 ```bash
 mysql -u root -p -e "CREATE DATABASE your_db_name CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
 php bin/migrate.php
+```
+
+If the reference rows are ever missing (for example after importing an older
+dump), `php bin/seed.php` re-applies the base defaults from
+`database/001_schema.sql` — roles, permissions, their mapping, car
+categories, settings and the sample cars. It only inserts missing rows and
+never modifies existing ones, so admin edits, bookings and uploads are safe;
+it also never creates or resets admin accounts. It is safe to run at any
+time:
+
+```bash
+php bin/seed.php
 ```
 
 If you'd rather do the very first import by hand instead:
@@ -77,14 +94,14 @@ before going live, using the included CLI helper:
 php database/set-admin-password.php admin@bigkahunacarhire.co.ke "YourNewStrongPassword!"
 ```
 
-## 4. Point your web server at `public/`
+## 4. Point your web server at `public_html/`
 
-The document root must be the `public/` folder, with `.htaccess` handling
-clean URLs through the front controller (`public/index.php`). On Apache,
+The document root must be the `public_html/` folder, with `.htaccess` handling
+clean URLs through the front controller (`public_html/index.php`). On Apache,
 make sure `mod_rewrite` and `AllowOverride All` are enabled. For Nginx,
 use an equivalent `try_files $uri $uri/ /index.php;` rule.
 
-Uploaded car photos are written to `public/assets/images/cars/` — make sure
+Uploaded car photos are written to `public_html/assets/images/cars/` — make sure
 that folder is writable by the web server user.
 
 ## 5. Log in to the admin panel
@@ -248,30 +265,61 @@ config/design/active.ini
 includes/StyleEngine.php
         │
         ├── CSS variables from the active design
-        └── public_html/assets/css/v1|v2/manifest.php
+        └── public_html/assets/css/v1/manifest.php
                      │
                      ▼
               versioned CSS files
 ```
 
-The active version is controlled in:
+The active version is pinned in:
 
 ```ini
 [application]
-style_version = "v2"
+style_version = "v1"
 ```
 
-Switching to `v1` provides a rollback path without editing views. `v2` is the cleaned public stylesheet architecture and consolidates the former numbered phase styles into focused modules:
+`v1` is the only public stylesheet set shipped — keep a single copy rather
+than a parallel `v2` directory. Its ordered modules are:
 
-- `base.css`
-- `layout.css`
-- `components.css`
-- `public.css`
-- `booking.css`
-- `customer.css`
-- `seo.css`
+- `01-public.css`
+- `02-components.css`
+- `03-booking.css`
+- `04-seo.css`
+
+The manifest is the source of truth for what the public site loads. Run
+`php bin/build-assets.php` after editing any foundation or version file to
+rebuild `public_html/assets/css/bundle-v1.css`; when the bundle is fresh the
+engine serves it as a single request, otherwise it falls back to the
+individual files. `php bin/build-assets.php --check` exits non-zero when the
+bundle is stale.
 
 Brand colors, typography, surfaces, spacing, borders and layout dimensions are configured in `active.ini` and exposed as CSS custom properties by the engine.
+
+## Release checks and backups
+
+One command runs every gate before deploying:
+
+```bash
+php bin/release-verify.php                 # static audit, tests, CSS freshness, axe audit
+php bin/release-verify.php --gateways      # also check Paystack / M-Pesa credentials
+php bin/release-verify.php --base=https://staging.example.com
+```
+
+The accessibility step is skipped when no server is reachable at the base
+URL. The gateway step is opt-in because it depends on provider-side account
+state.
+
+Back up the database and uploaded car photos before risky changes or on a
+schedule:
+
+```bash
+php bin/backup.php                 # storage/backups/db-*.sql.gz + uploads-*.zip
+php bin/backup.php --keep=14       # keep more generations
+php bin/backup.php --no-uploads    # database only
+```
+
+`storage/backups/` is outside the web root and git-ignored. Restore a dump
+with `gunzip -c db-*.sql.gz | mysql -u USER -p DB_NAME`.
 
 ## Security notes
 

@@ -149,6 +149,9 @@
   var errorEl=document.getElementById('paystack-error');
   var waiting=document.getElementById('paystack-waiting');
   var amountLabel=<?= json_encode($paymentLabel . ' ' . money($nextPaymentAmount) . ' with Paystack') ?>;
+  var gaCurrency=<?= json_encode(setting('general','currency','KES')) ?>;
+  var gaPaymentValue=<?= json_encode((float)$nextPaymentAmount) ?>;
+  var gaPaymentItem={item_id:<?= json_encode((string)$booking['car_id']) ?>,item_name:<?= json_encode((string)$booking['car_name']) ?>,item_category:'car_rental',price:<?= json_encode((float)$booking['total_price']) ?>,quantity:1};
   var original='<i class="fa-solid fa-lock"></i> '+amountLabel;
 
   function reset(){
@@ -209,6 +212,7 @@
   }
   btn.addEventListener('click',function(){
     if(errorEl) errorEl.hidden=true;
+    if(typeof window.bkTrack==='function'){window.bkTrack('add_payment_info',{currency:gaCurrency,value:gaPaymentValue,payment_type:'Paystack',items:[gaPaymentItem]});}
     btn.disabled=true;
     btn.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Starting secure checkout…';
     if(waiting){waiting.hidden=false;waiting.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i><strong>Starting secure checkout…</strong><span>Paystack will appear automatically.</span>';}
@@ -228,3 +232,13 @@
 
 
 <?php view('layouts/footer'); ?>
+<?php if ($booking): ?>
+<script>
+(function(){
+  if(typeof window.bkTrack!=='function')return;
+  var items=[{item_id:<?= json_encode((string)$booking['car_id']) ?>,item_name:<?= json_encode((string)$booking['car_name']) ?>,item_category:'car_rental',price:<?= json_encode((float)$booking['total_price']) ?>,quantity:1}];
+  bkTrack('booking_submitted',{currency:<?= json_encode(setting('general','currency','KES')) ?>,value:<?= json_encode((float)$booking['total_price']) ?>,transaction_id:<?= json_encode((string)$booking['booking_ref']) ?>,items:items});
+  <?php if ($balance <= 0): ?>bkTrack('purchase',{currency:<?= json_encode(setting('general','currency','KES')) ?>,value:<?= json_encode((float)$paidAmount) ?>,transaction_id:<?= json_encode((string)$booking['booking_ref']) ?>,items:items});<?php endif; ?>
+})();
+</script>
+<?php endif; ?>

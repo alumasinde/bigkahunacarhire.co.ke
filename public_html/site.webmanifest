@@ -3,7 +3,21 @@
   "short_name": "Big Kahuna",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f7f2e8",
-  "theme_color": "#102b32",
-  "description": "Car hire in Kenya with self-drive and chauffeur options."
+  "background_color": "#f7f6f2",
+  "theme_color": "#111516",
+  "description": "Car hire in Kenya with self-drive and chauffeur options.",
+  "icons": [
+    {
+      "src": "/assets/images/favicon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/images/favicon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
 }

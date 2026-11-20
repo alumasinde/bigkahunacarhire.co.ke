@@ -4,13 +4,14 @@
 $heroCar = !empty($featuredCars) ? $featuredCars[0] : null;
 $featuredCount = count($featuredCars);
 $heroImage = $heroCar && !empty($heroCar['image_path']) ? base_url($heroCar['image_path']) : null;
+$heroImagePath = $heroCar['image_path'] ?? null;
 $icons = ['economy' => 'fa-car-side', 'suv' => 'fa-truck-monster', 'luxury' => 'fa-gem', 'van-minibus' => 'fa-van-shuttle'];
 $w = static fn(string $key, string $default = ''): string => setting('website', $key, $default);
 ?>
 
 <section class="bk-hero">
   <?php if ($heroImage): ?>
-    <div class="bk-hero-bg" aria-hidden="true"><img src="<?= e($heroImage) ?>" alt=""></div>
+    <div class="bk-hero-bg" aria-hidden="true"><?= car_image_picture($heroImagePath, '', ['sizes' => '100vw', 'width' => 1600, 'height' => 900, 'loading' => 'eager', 'fetchpriority' => 'high']) ?></div>
   <?php endif; ?>
   <div class="container">
     <div class="bk-hero-grid">
@@ -121,10 +122,10 @@ $w = static fn(string $key, string $default = ''): string => setting('website', 
     </div>
     <div class="bk-fleet-grid bk-fleet-grid--<?= $featuredCount >= 3 ? 'many' : ($featuredCount === 2 ? 'pair' : 'single') ?>">
       <?php foreach ($featuredCars as $car): ?>
-        <article class="bk-car-card">
+        <article class="bk-car-card" data-item-id="<?= (int) $car['id'] ?>">
           <a href="<?= base_url('fleet/' . e($car['slug'])) ?>" class="bk-car-media">
             <?php if (!empty($car['image_path'])): ?>
-              <img src="<?= e(car_image_url($car['image_path'])) ?>" alt="<?= e($car['name']) ?> car hire in Kenya" width="800" height="500" loading="lazy" decoding="async">
+              <?= car_image_picture($car['image_path'], $car['name'] . ' car hire in Kenya', ['sizes' => '(max-width: 720px) 100vw, 33vw']) ?>
             <?php else: ?>
               <div class="car-card-placeholder"><i class="fa-solid fa-car"></i></div>
             <?php endif; ?>
@@ -183,7 +184,7 @@ $w = static fn(string $key, string $default = ''): string => setting('website', 
       </div>
     </div>
     <div class="bk-why-visual">
-      <img src="<?= e($heroImage) ?>" alt="<?= e($heroCar['name'] ?? 'Big Kahuna vehicle') ?>" loading="lazy" decoding="async">
+      <?= car_image_picture($heroImagePath, $heroCar['name'] ?? 'Big Kahuna vehicle', ['sizes' => '(max-width: 900px) 100vw, 50vw']) ?>
       <div class="bk-why-stat"><strong><?= (int) $stats['car_count'] ?></strong><span><?= e($w('why_vehicle_count_label')) ?></span></div>
     </div>
   </div>
@@ -263,3 +264,28 @@ $w = static fn(string $key, string $default = ''): string => setting('website', 
 </section>
 
 <?php view('layouts/footer'); ?>
+<?php if (!empty($featuredCars)): ?>
+<script>
+(function(){
+  if(typeof window.bkTrack!=='function')return;
+  var items=<?= json_encode(array_map(static fn(array $car): array => [
+      'item_id' => (string) $car['id'],
+      'item_name' => (string) $car['name'],
+      'item_category' => 'car_rental',
+      'price' => (float) $car['price_per_day'],
+      'quantity' => 1,
+  ], $featuredCars), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?>;
+  window.bkTrack('view_item_list',{item_list_id:'featured_fleet',item_list_name:'Featured fleet',items:items});
+  document.querySelectorAll('.bk-featured-section .bk-car-card').forEach(function(card){
+    var id=card.getAttribute('data-item-id');
+    var item=items.filter(function(i){return i.item_id===id;})[0];
+    if(!item)return;
+    card.querySelectorAll('a').forEach(function(link){
+      link.addEventListener('click',function(){
+        window.bkTrack('select_item',{item_list_id:'featured_fleet',item_list_name:'Featured fleet',items:[item]});
+      });
+    });
+  });
+})();
+</script>
+<?php endif; ?>

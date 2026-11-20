@@ -12,7 +12,7 @@
     <?php if (!empty($booking['phone'])): ?>
       <a href="https://wa.me/<?= e(preg_replace('/\D+/', '', $booking['phone'])) ?>" target="_blank" rel="noopener" class="btn btn-whatsapp"><i class="fa-brands fa-whatsapp"></i> WhatsApp</a>
     <?php endif; ?>
-    <a href="tel:<?= e($booking['phone']) ?>" class="btn btn-outline"><i class="fa-solid fa-phone"></i> Call</a>
+    <a href="<?= e(tel_href($booking['phone'])) ?>" class="btn btn-outline"><i class="fa-solid fa-phone"></i> Call</a>
     <?php if (Auth::can('bookings.view') && in_array($booking['status'], ['confirmed','ongoing','completed'], true)): ?>
       <a href="<?= base_url('admin/bookings/' . (int)$booking['id'] . '/handover') ?>" class="btn btn-primary"><i class="fa-solid fa-key"></i> Handover</a>
     <?php endif; ?>

@@ -20,7 +20,7 @@
         <h2>Questions about this policy?</h2>
         <p>Contact <?= e($siteName) ?> using the details below.</p>
         <?php if ($email): ?><a href="mailto:<?= e($email) ?>"><?= e($email) ?></a><?php endif; ?>
-        <?php if ($phone): ?><a href="tel:<?= e(preg_replace('/\s+/', '', $phone)) ?>"><?= e($phone) ?></a><?php endif; ?>
+        <?php if ($phone): ?><a href="<?= e(tel_href($phone)) ?>"><?= e($phone) ?></a><?php endif; ?>
         <?php if ($address): ?><span><?= e($address) ?></span><?php endif; ?>
       </div>
     </article>

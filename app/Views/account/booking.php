@@ -14,7 +14,7 @@
     </div>
 
     <div class="account-booking-grid">
-      <main>
+      <div>
         <div class="card customer-rental-card">
           <div class="customer-car-heading">
             <?php if(!empty($booking['image_path'])): ?><img src="<?= e(car_image_url($booking['image_path'])) ?>" alt="<?= e($booking['car_name']) ?>"><?php else: ?><div class="customer-car-placeholder"><i class="fa-solid fa-car"></i></div><?php endif; ?>
@@ -43,9 +43,9 @@
           </div>
         </div>
         <?php endif; ?>
-      </main>
+      </div>
 
-      <aside>
+      <div>
         <div class="card customer-payment-card payment-ui-card">
           <div class="payment-ui-heading">
             <div class="payment-ui-icon"><i class="fa-solid fa-shield-halved"></i></div>
@@ -133,9 +133,9 @@
           <h2>Need help?</h2>
           <p>Talk to Big Kahuna about your booking.</p>
           <?php if($whatsapp): ?><a class="btn btn-whatsapp btn-block" target="_blank" rel="noopener" href="https://wa.me/<?= e($whatsapp) ?>?text=Hi%20Big%20Kahuna%2C%20I%20need%20help%20with%20booking%20<?= rawurlencode($booking['booking_ref']) ?>."><i class="fa-brands fa-whatsapp"></i> WhatsApp Us</a><?php endif; ?>
-          <?php if($sitePhone): ?><a class="customer-phone-link" href="tel:<?= e($sitePhone) ?>"><i class="fa-solid fa-phone"></i> <?= e($sitePhone) ?></a><?php endif; ?>
+          <?php if($sitePhone): ?><a class="customer-phone-link" href="<?= e(tel_href($sitePhone)) ?>"><i class="fa-solid fa-phone"></i> <?= e($sitePhone) ?></a><?php endif; ?>
         </div>
-      </aside>
+      </div>
     </div>
   </div>
 </section>

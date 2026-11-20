@@ -7,6 +7,17 @@ $selectedCarId = (int)($old['car_id'] ?? $carId ?? 0);
 $carServiceForFees = CarService::make();
 $depositPct = max(1, min(100, (float)setting('paystack', 'deposit_percentage', '30')));
 $w = static fn(string $key, string $default = ''): string => setting('website', $key, $default);
+$startStep = 1;
+if ($errors) {
+    $stepOf = [
+        1 => ['car_id', 'pickup_location', 'dropoff_location', 'dates', 'driver_option'],
+        2 => ['first_name', 'last_name', 'phone', 'email', 'id_number', 'driving_license_number'],
+        3 => ['terms_agree', 'damage_agree'],
+    ];
+    foreach ($stepOf as $step => $keys) {
+        if (array_intersect($keys, array_keys($errors))) { $startStep = $step; break; }
+    }
+}
 ?>
 
 <section class="booking-v2-hero">
@@ -27,12 +38,23 @@ $w = static fn(string $key, string $default = ''): string => setting('website', 
       <div class="booking-v2-progress-item" data-step-indicator="3"><span>3</span><strong><?= e($w('booking_step_confirm')) ?></strong></div>
     </div>
 
-    <form id="booking-form" action="<?= base_url('book') ?>" method="post" novalidate>
+    <form id="booking-form" action="<?= base_url('book') ?>" method="post" novalidate data-start-step="<?= (int)$startStep ?>">
       <?= csrf_field() ?>
       <input type="hidden" id="car_id" name="car_id" value="<?= $selectedCarId ?: '' ?>">
+      <div class="booking-step-error" id="booking-step-error" role="alert" hidden></div>
+      <noscript>
+        <div class="booking-step-error" role="note">
+          Online booking needs JavaScript to check availability. Please call us on
+          <a href="tel:<?= e(preg_replace('/[^\d+]/', '', (string)setting('general', 'phone_primary'))) ?>"><?= e(setting('general', 'phone_primary')) ?></a>
+          or
+          <?php if ($wa = setting('general', 'whatsapp_number')): ?><a href="https://wa.me/<?= e($wa) ?>" target="_blank" rel="noopener">message us on WhatsApp</a><?php else: ?>message us on WhatsApp<?php endif; ?>
+          and we will arrange your booking.
+        </div>
+        <style>#booking-form > .booking-v2-layout, #booking-submit { display: none !important; }</style>
+      </noscript>
 
       <div class="booking-v2-layout">
-        <main class="booking-v2-main">
+        <div class="booking-v2-main">
           <section class="booking-v2-card booking-panel-v2 is-active" data-step="1">
             <div class="booking-v2-heading">
               <div class="booking-v2-step-number">01</div>
@@ -49,13 +71,13 @@ $w = static fn(string $key, string $default = ''): string => setting('website', 
                 ?>
                   <button type="button" class="booking-car-option<?= $isSelected ? ' is-selected' : '' ?>" data-car-id="<?= (int)$car['id'] ?>" data-price="<?= e((string)$car['price_per_day']) ?>" data-chauffeur-fee="<?= e((string)$fee) ?>" data-name="<?= e($car['name']) ?>" data-location="<?= e($car['location']) ?>" data-fleet-status="<?= e((string)$car['status']) ?>" aria-pressed="<?= $isSelected ? 'true' : 'false' ?>">
                     <span class="booking-car-image">
-                      <?php if (!empty($car['image_path'])): ?><img src="<?= e(car_image_url($car['image_path'])) ?>" alt="<?= e($car['name']) ?>" loading="lazy" decoding="async"><?php else: ?><i class="fa-solid fa-car"></i><?php endif; ?>
+                      <?php if (!empty($car['image_path'])): ?><?= car_image_picture($car['image_path'], $car['name'], ['sizes' => '108px', 'width' => 480, 'height' => 360]) ?><?php else: ?><i class="fa-solid fa-car"></i><?php endif; ?>
                     </span>
                     <span class="booking-car-content">
                       <strong><?= e($car['name']) ?></strong>
                       <span class="booking-car-specs"><span><i class="fa-solid fa-users"></i><?= (int)$car['seats'] ?></span><span><i class="fa-solid fa-gears"></i><?= e(ucfirst($car['transmission'])) ?></span></span>
                       <span class="booking-car-price"><b><?= money($car['price_per_day']) ?></b> / day</span>
-                      <span class="booking-car-availability" data-availability-label>Checking dates…</span>
+                      <span class="booking-car-availability" data-availability-label>Choose dates to check availability</span>
                     </span>
                     <span class="booking-car-check"><i class="fa-solid fa-check"></i></span>
                   </button>
@@ -131,9 +153,9 @@ $w = static fn(string $key, string $default = ''): string => setting('website', 
             <div class="booking-trust-row"><span><i class="fa-solid fa-lock"></i> Secure booking</span><span><i class="fa-brands fa-whatsapp"></i> Updates available</span><span><i class="fa-solid fa-headset"></i> Kenya support</span></div>
             <div class="booking-v2-actions"><button type="button" class="btn btn-outline btn-on-light" data-prev><i class="fa-solid fa-arrow-left"></i> Back</button><button type="submit" class="btn btn-primary" id="booking-submit"><i class="fa-solid fa-calendar-check"></i> Send booking request</button></div>
           </section>
-        </main>
+        </div>
 
-        <aside class="booking-v2-summary" aria-live="polite">
+        <div class="booking-v2-summary" aria-live="polite">
           <div class="booking-summary-card">
             <div class="booking-v2-summary-head"><span>YOUR TRIP</span><i class="fa-solid fa-car"></i></div>
             <div id="summary-empty" class="summary-empty"><span class="summary-empty-icon"><i class="fa-solid fa-car-side"></i></span><strong>Build your trip</strong><p>Choose a car to see your estimate.</p></div>
@@ -149,7 +171,7 @@ $w = static fn(string $key, string $default = ''): string => setting('website', 
             </div>
           </div>
           <div class="booking-v2-help"><i class="fa-brands fa-whatsapp"></i><div><strong>Need help?</strong><span>Use the WhatsApp number on your booking form if you'd like important updates there.</span></div></div>
-        </aside>
+        </div>
       </div>
     </form>
   </div>
@@ -165,6 +187,7 @@ $w = static fn(string $key, string $default = ''): string => setting('website', 
   var carInput=document.getElementById('car_id');
   var cars=[].slice.call(document.querySelectorAll('.booking-car-option'));
   var current=1,submitting=false;
+  var startStep=Number(form.dataset.startStep)||1;
   var currency=<?= json_encode(setting('general','currency','KES')) ?>;
   var depositPct=<?= json_encode($depositPct) ?>;
   var availabilityUrl=<?= json_encode(base_url('book/availability')) ?>;
@@ -172,6 +195,14 @@ $w = static fn(string $key, string $default = ''): string => setting('website', 
   var money=function(n){return currency+' '+Math.round(Number(n)||0).toLocaleString('en-KE');};
   var el=function(id){return document.getElementById(id);};
   var selectedCar=function(){return cars.find(function(c){return c.dataset.carId===String(carInput.value);})||null;};
+  var trackedBegin=false;
+  function trackBegin(){
+    if(trackedBegin||typeof window.bkTrack!=='function')return;
+    var car=selectedCar();
+    if(!car)return;
+    window.bkTrack('begin_checkout',{currency:currency,value:Number(car.dataset.price||0),items:[{item_id:car.dataset.carId,item_name:car.dataset.name,item_category:'car_rental',price:Number(car.dataset.price||0),quantity:1}]});
+    trackedBegin=true;
+  }
   function setAvailabilityMessage(type,message){
     var box=el('booking-availability-message');
     if(!box)return;
@@ -183,19 +214,20 @@ $w = static fn(string $key, string $default = ''): string => setting('website', 
     var label=card.querySelector('[data-availability-label]');
     var unavailable=state && state.available===false;
     card.classList.toggle('is-unavailable',unavailable);
+    card.classList.toggle('is-availability-checked',!(state && state.checked===false));
     card.disabled=unavailable;
     card.setAttribute('aria-disabled',unavailable?'true':'false');
     if(unavailable){
       card.setAttribute('aria-pressed','false');
       if(label){label.textContent=state.reason||'Unavailable for these dates';}
     }else if(label){
-      label.textContent='Available for your dates';
+      label.textContent=(state && state.checked===false)?'Choose dates to check availability':'Available for your dates';
     }
   }
   function resetFleetAvailability(){
     cars.forEach(function(card){
       var unavailable=['maintenance','retired'].indexOf(card.dataset.fleetStatus)!==-1;
-      setCarAvailability(card, unavailable ? {available:false,reason:'Temporarily unavailable'} : {available:true});
+      setCarAvailability(card, unavailable ? {available:false,reason:'Temporarily unavailable'} : {available:true,checked:false});
     });
   }
   function checkAvailability(){
@@ -314,8 +346,15 @@ $w = static fn(string $key, string $default = ''): string => setting('website', 
       '<div><span>Customer</span><strong>'+safe((el('first_name').value+' '+el('last_name').value).trim())+'</strong></div>'+
       '<div><span>WhatsApp / phone</span><strong>'+safe(el('phone').value)+'</strong></div></div>';
   }
+  function showStepError(message,focusEl){
+    var box=el('booking-step-error');
+    if(box){box.textContent=message||'';box.hidden=!message;}
+    if(focusEl&&focusEl.focus)focusEl.focus();
+  }
+  function clearStepError(){showStepError('');}
   function fields(panel){return [].slice.call(panel.querySelectorAll('input,select,textarea')).filter(function(x){return x.type!=='hidden'&&!x.disabled;});}
   function validCurrent(){
+    clearStepError();
     var panel=panels[current-1];
     if(!panel)return false;
     for(var f of fields(panel)){
@@ -323,17 +362,17 @@ $w = static fn(string $key, string $default = ''): string => setting('website', 
     }
     if(current===1 && !carInput.value){
       var first=cars[0];
-      if(first)first.focus();
-      alert('Please choose a car before continuing.');
+      showStepError('Please choose a car before continuing.',first);
       return false;
     }
     if(current===1){
       var p=parseDateValue(el('pickup_date').value),r=parseDateValue(el('return_date').value);
-      if(!p||!r||r<=p){el('return_date').focus();alert('Return time must be after pickup time.');return false;}
+      if(!p||!r||r<=p){showStepError('Return time must be after pickup time.',el('return_date'));return false;}
     }
     return true;
   }
   function showStep(step){
+    clearStepError();
     current=Math.max(1,Math.min(3,step));
     panels.forEach(function(p){var active=Number(p.dataset.step)===current;p.hidden=!active;p.classList.toggle('is-active',active);});
     indicators.forEach(function(i){var n=Number(i.dataset.stepIndicator);i.classList.toggle('is-active',n===current);i.classList.toggle('is-complete',n<current);});
@@ -345,7 +384,7 @@ $w = static fn(string $key, string $default = ''): string => setting('website', 
     if(card.disabled || card.classList.contains('is-unavailable'))return;
     cars.forEach(function(c){c.classList.remove('is-selected');c.setAttribute('aria-pressed','false');});
     card.classList.add('is-selected');card.setAttribute('aria-pressed','true');carInput.value=card.dataset.carId;
-    updateSummary();updateReview();
+    updateSummary();updateReview();trackBegin();
   }
   cars.forEach(function(card){
     card.addEventListener('click',function(){selectCar(card);});
@@ -374,7 +413,7 @@ $w = static fn(string $key, string $default = ''): string => setting('website', 
   form.addEventListener('submit',function(e){
     if(submitting){e.preventDefault();return;}
     e.preventDefault();
-    if(current!==3){if(validCurrent())showStep(3);return;}
+    if(current!==3){if(validCurrent())showStep(current+1);return;}
     if(!validCurrent())return;
     submitting=true;
     var btn=el('booking-submit');btn.disabled=true;btn.setAttribute('aria-busy','true');
@@ -383,6 +422,7 @@ $w = static fn(string $key, string $default = ''): string => setting('website', 
   });
   if(carInput.value){var initial=selectedCar();if(initial){initial.classList.add('is-selected');initial.setAttribute('aria-pressed','true');}}
   updateDriver();updateSummary();updateReview();
+  if(startStep>1){showStep(startStep);}
   checkAvailability();
 })();
 </script>

@@ -1,6 +1,6 @@
 <?php view('layouts/header',['seo'=>$seo]); ?>
 <?php $w = static fn(string $key, string $default = ''): string => setting('website', $key, $default); ?>
-<main class="container booking-status-page">
+<div class="container booking-status-page">
   <div class="booking-status-hero">
     <span class="section-eyebrow">BOOKING TRACKER</span>
     <h1><?= e($booking['booking_ref']) ?></h1>
@@ -30,5 +30,5 @@
     </section>
   </div>
   <div class="card booking-status-help"><strong><?= e($w('booking_need_help_title')) ?></strong><span><?= e($w('booking_need_help_text')) ?> <strong><?= e($booking['booking_ref']) ?></strong>.</span></div>
-</main>
+</div>
 <?php view('layouts/footer'); ?>

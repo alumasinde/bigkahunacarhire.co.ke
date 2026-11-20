@@ -106,7 +106,7 @@ textarea { resize: vertical; min-height: 110px; }
 }
 .car-card-body { padding: var(--space-5); flex: 1; display: flex; flex-direction: column; }
 .car-card-body h3 { font-size: 1.1rem; color: var(--color-primary-900); margin-bottom: 6px; text-transform: none; }
-.car-card-cat { color: var(--color-accent-600); font-size: 0.8rem; font-weight: 700; text-transform: uppercase; margin-bottom: var(--space-3); }
+.car-card-cat { color: var(--bk-gold-ink, #8A6510); font-size: 0.8rem; font-weight: 700; text-transform: uppercase; margin-bottom: var(--space-3); }
 .car-specs { display: flex; gap: 14px; flex-wrap: wrap; font-size: 0.82rem; color: var(--color-text-muted); margin-bottom: var(--space-4); }
 .car-specs span { display: flex; align-items: center; gap: 6px; }
 .car-card-footer { margin-top: auto; display: flex; align-items: center; justify-content: space-between; padding-top: 14px; border-top: 1px solid var(--color-sand-dark); }
@@ -223,7 +223,7 @@ input:hover, select:hover, textarea:hover {
   border-color: var(--border-strong);
 }
 input:focus, select:focus, textarea:focus {
-  box-shadow: 0 0 0 4px rgba(217,165,46,.13);
+  box-shadow: 0 0 0 4px rgba(227,179,60,.13);
 }
 .form-group {
   gap: 7px;

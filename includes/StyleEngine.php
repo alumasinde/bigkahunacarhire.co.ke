@@ -7,12 +7,12 @@ declare(strict_types=1);
  * Public styles have two layers:
  * 1. Shared foundation: reset, tokens, controls, forms, header, hero,
  *    sections, cards, footer and utilities.
- * 2. Active version: V1 or V2 presentation overrides selected from
- *    config/design/active.ini.
+ * 2. Active version: presentation overrides from the directory selected
+ *    in config/design/active.ini (currently v1).
  *
- * Keeping the foundation outside V1/V2 prevents both versions from having
- * to duplicate structural CSS while still allowing either version to be
- * switched from configuration.
+ * Keeping the foundation outside the version directory prevents each
+ * version from duplicating structural CSS while still allowing the version
+ * to be switched from configuration.
  */
 final class StyleEngine
 {
@@ -49,6 +49,12 @@ final class StyleEngine
         $version = $this->version();
         $output = $this->themeMeta() . $this->fontStyles() . $this->variables();
 
+        $bundle = 'css/bundle-' . $version . '.css';
+
+        if ($this->bundleIsFresh($version)) {
+            return $output . '<link rel="stylesheet" href="' . e(asset($bundle)) . '">';
+        }
+
         foreach ($this->foundationStyles() as $style) {
             $href = asset('css/' . $style);
             $output .= '<link rel="stylesheet" href="' . e($href) . '">';
@@ -60,6 +66,39 @@ final class StyleEngine
         }
 
         return $output;
+    }
+
+    /**
+     * The bundle is only used while it is newer than every source file,
+     * so editing CSS without running bin/build-assets.php degrades to
+     * the individual stylesheets instead of serving stale styles.
+     */
+    private function bundleIsFresh(string $version): bool
+    {
+        $cssRoot = APP_ROOT . '/public_html/assets/css';
+        $bundle = $cssRoot . '/bundle-' . $version . '.css';
+
+        if (!is_file($bundle)) {
+            return false;
+        }
+
+        $bundleTime = filemtime($bundle);
+
+        foreach (self::FOUNDATION_STYLES as $style) {
+            $file = $cssRoot . '/' . $style;
+            if (is_file($file) && filemtime($file) > $bundleTime) {
+                return false;
+            }
+        }
+
+        foreach ($this->versionStyles($version) as $style) {
+            $file = $cssRoot . '/' . $version . '/' . $style;
+            if (is_file($file) && filemtime($file) > $bundleTime) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public function version(): string

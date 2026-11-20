@@ -100,7 +100,8 @@ assert_true(str_contains($notificationService, 'claimCustomerNotification'), 'Cu
 $lifecycle = file_get_contents($root . '/bin/run-customer-lifecycle.php') ?: '';
 assert_true(str_contains($lifecycle, 'GET_LOCK'), 'Lifecycle worker uses a MySQL advisory lock');
 $bookingView = file_get_contents($root . '/app/Views/booking.php') ?: '';
-$bookingCss = file_get_contents($root . '/public_html/assets/css/booking-v2.css') ?: '';
+$activeVersion = parse_ini_file($root . '/config/design/active.ini', true)['application']['style_version'] ?? 'v1';
+$bookingCss = file_get_contents($root . '/public_html/assets/css/' . $activeVersion . '/03-booking.css') ?: '';
 assert_true(str_contains($bookingCss, 'booking-v2-agreement input[type="checkbox"]'), 'Booking checkbox width is explicitly constrained');
 assert_true(str_contains($bookingView, 'summary-pickup-location'), 'Booking summary includes pickup/return details');
 assert_true(str_contains($bookingView, 'whatsapp_opt_in'), 'Booking UI exposes WhatsApp opt-in');
@@ -117,8 +118,14 @@ assert_true(str_contains($admin, "private://vehicle-documents/"), 'New vehicle d
 assert_true(str_contains($admin, 'downloadVehicleDocument'), 'Vehicle document download route has a controller');
 assert_true(str_contains($admin, "Auth::requirePermission('cars.view')"), 'Vehicle document downloads require fleet permission');
 
-// 10. No production secret file shipped.
-assert_true(!is_file($root . '/.env'), 'No real .env file is included in the deployment artifact');
+// 10. No production secret file shipped or tracked. A local checkout keeps
+// .env on disk but git must never track it; an export artifact has no .env.
+$envShipped = !is_file($root . '/.env');
+if (is_dir($root . '/.git')) {
+    exec('git -C ' . escapeshellarg($root) . ' ls-files --error-unmatch .env 2>/dev/null', $envOut, $envCode);
+    $envShipped = $envCode !== 0;
+}
+assert_true($envShipped, 'No real .env file is tracked by git or shipped in the artifact');
 
 foreach ($passes as $p) echo "PASS  {$p}\n";
 foreach ($failures as $f) echo "FAIL  {$f}\n";

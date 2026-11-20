@@ -22,11 +22,12 @@
     <?php if (empty($cars)): ?>
       <div class="empty-state"><i class="fa-solid fa-car-side"></i><p><?= e($w('fleet_empty_message')) ?></p><a href="<?= base_url('fleet') ?>" class="btn btn-dark mt-2"><?= e($w('fleet_clear_filters_label')) ?></a></div>
     <?php else: ?>
+      <h2 class="visually-hidden">Available cars</h2>
       <div class="bk-fleet-grid" style="margin-top:42px">
         <?php foreach ($cars as $car): ?>
-          <article class="bk-car-card">
+          <article class="bk-car-card" data-item-id="<?= (int) $car['id'] ?>">
             <a href="<?= base_url('fleet/' . e($car['slug'])) ?>" class="bk-car-media">
-              <?php if (!empty($car['image_path'])): ?><img src="<?= e(car_image_url($car['image_path'])) ?>" alt="<?= e($car['name']) ?> car hire in Kenya" width="800" height="500" loading="lazy" decoding="async"><?php else: ?><div class="car-card-placeholder"><i class="fa-solid fa-car"></i></div><?php endif; ?>
+              <?php if (!empty($car['image_path'])): ?><?= car_image_picture($car['image_path'], $car['name'] . ' car hire in Kenya', ['sizes' => '(max-width: 720px) 100vw, 33vw']) ?><?php else: ?><div class="car-card-placeholder"><i class="fa-solid fa-car"></i></div><?php endif; ?>
               <?php if (!empty($car['featured'])): ?><span class="bk-car-badge">Featured</span><?php endif; ?>
             </a>
             <div class="bk-car-body">
@@ -43,3 +44,28 @@
 </section>
 
 <?php view('layouts/footer'); ?>
+<?php if (!empty($cars)): ?>
+<script>
+(function(){
+  if(typeof window.bkTrack!=='function')return;
+  var items=<?= json_encode(array_map(static fn(array $car): array => [
+      'item_id' => (string) $car['id'],
+      'item_name' => (string) $car['name'],
+      'item_category' => 'car_rental',
+      'price' => (float) $car['price_per_day'],
+      'quantity' => 1,
+  ], $cars), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?>;
+  window.bkTrack('view_item_list',{item_list_id:'fleet',item_list_name:'Fleet',items:items});
+  document.querySelectorAll('.bk-fleet-grid .bk-car-card').forEach(function(card){
+    var id=card.getAttribute('data-item-id');
+    var item=items.filter(function(i){return i.item_id===id;})[0];
+    if(!item)return;
+    card.querySelectorAll('a').forEach(function(link){
+      link.addEventListener('click',function(){
+        window.bkTrack('select_item',{item_list_id:'fleet',item_list_name:'Fleet',items:[item]});
+      });
+    });
+  });
+})();
+</script>
+<?php endif; ?>

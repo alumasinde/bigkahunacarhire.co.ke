@@ -4,6 +4,7 @@
 /vendor/
 /node_modules/
 /storage/logs/
+/storage/backups/
 *.log
 .DS_Store
 Thumbs.db

@@ -43,7 +43,7 @@ if (!empty($car['image_path'])) {
     <div class="bk-detail-copy">
       <div class="bk-detail-main-photo">
         <?php if (!empty($car['image_path'])): ?>
-          <img id="car-main-photo" src="<?= e(car_image_url($car['image_path'])) ?>" alt="<?= e($car['name']) ?> car hire in <?= e($car['location'] ?? 'Kenya') ?>" width="1200" height="750" fetchpriority="high" decoding="async">
+          <img id="car-main-photo" src="<?= e(car_image_url($car['image_path'])) ?>" <?php $mainSrcset = car_image_srcset($car['image_path']); ?><?= ($mainSrcset !== '' ? 'srcset="' . e($mainSrcset) . '" sizes="(max-width: 900px) 100vw, 60vw" ' : '') ?>alt="<?= e($car['name']) ?> car hire in <?= e($car['location'] ?? 'Kenya') ?>" width="1200" height="750" fetchpriority="high" decoding="async">
         <?php else: ?>
           <div id="car-main-photo-placeholder" class="car-detail-placeholder"><i class="fa-solid fa-car"></i></div>
         <?php endif; ?>
@@ -51,14 +51,14 @@ if (!empty($car['image_path'])) {
 
       <?php if (!empty($gallery)): ?>
         <div class="bk-detail-gallery">
-          <?php if (!empty($car['image_path'])): ?><img src="<?= e(car_image_url($car['image_path'])) ?>" alt="" class="car-gallery-thumb active" data-src="<?= e(car_image_url($car['image_path'])) ?>"><?php endif; ?>
-          <?php foreach ($gallery as $img): ?><img src="<?= e(car_image_url($img['image_path'])) ?>" alt="" class="car-gallery-thumb" data-src="<?= e(car_image_url($img['image_path'])) ?>"><?php endforeach; ?>
+          <?php if (!empty($car['image_path'])): ?><img src="<?= e(car_image_url($car['image_path'])) ?>" alt="" class="car-gallery-thumb active" data-src="<?= e(car_image_url($car['image_path'])) ?>" data-srcset="<?= e(car_image_srcset($car['image_path'])) ?>"><?php endif; ?>
+          <?php foreach ($gallery as $img): ?><img src="<?= e(car_image_url($img['image_path'])) ?>" alt="" class="car-gallery-thumb" data-src="<?= e(car_image_url($img['image_path'])) ?>" data-srcset="<?= e(car_image_srcset($img['image_path'])) ?>"><?php endforeach; ?>
         </div>
         <script>
         document.querySelectorAll('.car-gallery-thumb').forEach(function (thumb) {
           thumb.addEventListener('click', function () {
             var main = document.getElementById('car-main-photo');
-            if (main) { main.src = thumb.dataset.src; }
+            if (main) { main.src = thumb.dataset.src; if (thumb.dataset.srcset) { main.srcset = thumb.dataset.srcset; } else { main.removeAttribute('srcset'); } }
             document.querySelectorAll('.car-gallery-thumb').forEach(function (t) { t.classList.remove('active'); });
             thumb.classList.add('active');
           });
@@ -79,7 +79,7 @@ if (!empty($car['image_path'])) {
       </div>
     </div>
 
-    <aside class="bk-detail-booking">
+    <div class="bk-detail-booking">
       <p class="bk-car-cat"><?= e($car['category_name'] ?? '') ?></p>
       <div class="bk-detail-price"><small><?= e($w('vehicle_daily_rate_label')) ?></small><?= money($car['price_per_day']) ?></div>
       <?php $chauffeurFee = CarService::make()->effectiveChauffeurFee($car); ?>
@@ -87,7 +87,7 @@ if (!empty($car['image_path'])) {
       <div class="bk-status"><span><?= e($w('vehicle_availability_label')) ?></span><strong class="<?= $car['status'] === 'available' ? 'status-available' : 'status-unavailable' ?>"><?= e(ucfirst($car['status'])) ?></strong></div>
       <a href="<?= base_url('book?car=' . (int) $car['id']) ?>" class="btn btn-primary btn-block"><i class="fa-solid fa-calendar-check"></i> <?= e($w('vehicle_book_button')) ?></a>
       <a href="https://wa.me/<?= e(setting('general', 'whatsapp_number')) ?>?text=<?= urlencode($w('vehicle_whatsapp_interest') . ' ' . $car['name']) ?>" target="_blank" rel="noopener" class="btn btn-outline btn-on-light btn-block mt-2"><i class="fa-brands fa-whatsapp"></i> <?= e($w('vehicle_whatsapp_button')) ?></a>
-    </aside>
+    </div>
   </div>
 </section>
 
@@ -138,3 +138,9 @@ if (!$vehicleSchema['category']) unset($vehicleSchema['category']);
 ], JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE) ?>
 </script>
 <?php view('layouts/footer'); ?>
+<script>
+(function(){
+  if(typeof window.bkTrack!=='function')return;
+  window.bkTrack('view_item',{currency:<?= json_encode(setting('general','currency','KES')) ?>,value:<?= json_encode((float)$car['price_per_day']) ?>,items:[{item_id:<?= json_encode((string)$car['id']) ?>,item_name:<?= json_encode((string)$car['name']) ?>,item_category:'car_rental',price:<?= json_encode((float)$car['price_per_day']) ?>,quantity:1}]});
+})();
+</script>

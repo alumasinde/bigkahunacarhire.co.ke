@@ -138,8 +138,15 @@ require_once APP_ROOT . '/includes/StyleEngine.php';
 require_once APP_ROOT . '/includes/Auth.php';
 require_once APP_ROOT . '/includes/CustomerAuth.php';
 
-// Start DB-backed session (unless already active, e.g. CLI seed scripts)
-if (session_status() === PHP_SESSION_NONE && php_sapi_name() !== 'cli') {
+// Start DB-backed session only when the request actually needs state:
+// an existing session cookie, a non-GET request, or a stateful route.
+// Anonymous public page views skip the session table read/write entirely.
+function ensure_session(): void
+{
+    if (session_status() !== PHP_SESSION_NONE || php_sapi_name() === 'cli') {
+        return;
+    }
+
     $handler = new DbSessionHandler(Database::connection());
     session_set_save_handler($handler, true);
     session_set_cookie_params([
@@ -151,4 +158,16 @@ if (session_status() === PHP_SESSION_NONE && php_sapi_name() !== 'cli') {
     ]);
     session_name('bigkahuna_sid');
     session_start();
+}
+
+if (php_sapi_name() !== 'cli') {
+    $requestPath = (string) parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
+    $statefulPath = preg_match('#^/(admin|account|book|booking|contact|payments|mpesa|api|reviews)(/|$)#', $requestPath) === 1;
+
+    if ($statefulPath
+        || ($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET'
+        || !empty($_COOKIE['bigkahuna_sid'])
+    ) {
+        ensure_session();
+    }
 }

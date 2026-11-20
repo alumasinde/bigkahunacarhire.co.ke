@@ -21,7 +21,16 @@ $w = static fn(string $key, string $default = ''): string => setting('website', 
 <meta property="og:type" content="website">
 <meta property="og:locale" content="en_KE">
 <meta property="og:url" content="<?= e(base_url(current_path())) ?>">
-<?php if (!empty($seo['og_image'])): ?><meta property="og:image" content="<?= e(base_url($seo['og_image'])) ?>"><meta property="og:image:alt" content="<?= e($seo['title']) ?>"><?php endif; ?>
+<?php if (!empty($seo['og_image'])): ?>
+<?php
+$ogRelative = ltrim((string) parse_url((string) $seo['og_image'], PHP_URL_PATH), '/');
+$ogFile = APP_ROOT . '/public_html/' . $ogRelative;
+$ogSize = is_file($ogFile) ? getimagesize($ogFile) : false;
+?>
+<meta property="og:image" content="<?= e(base_url($seo['og_image'])) ?>">
+<meta property="og:image:alt" content="<?= e($seo['title']) ?>">
+<?php if ($ogSize): ?><meta property="og:image:width" content="<?= (int) $ogSize[0] ?>"><meta property="og:image:height" content="<?= (int) $ogSize[1] ?>"><?php endif; ?>
+<?php endif; ?>
 
 <!-- Twitter Card -->
 <meta name="twitter:card" content="summary_large_image">
@@ -33,22 +42,39 @@ $w = static fn(string $key, string $default = ''): string => setting('website', 
 <meta name="google-site-verification" content="<?= e($gsv) ?>">
 <?php endif; ?>
 
+<?php if (!empty($seo['preload_image'])): ?>
+<link rel="preload" as="image" href="<?= e($seo['preload_image']) ?>"<?php if (!empty($seo['preload_srcset'])): ?> imagesrcset="<?= e($seo['preload_srcset']) ?>" imagesizes="<?= e($seo['preload_sizes'] ?? '100vw') ?>"<?php endif; ?> fetchpriority="high">
+<?php endif; ?>
+
 <link rel="icon" type="image/png" href="<?= asset('images/favicon.png') ?>">
+<link rel="apple-touch-icon" href="<?= asset('images/favicon-192.png') ?>">
 <link rel="manifest" href="<?= base_url('site.webmanifest') ?>">
 
 <!-- Font Awesome -->
+<link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous" referrerpolicy="no-referrer">
 
 <?= style_links() ?>
 
 <?php $gaId = setting('seo', 'google_analytics_id'); if ($gaId): ?>
-<script async src="https://www.googletagmanager.com/gtag/js?id=<?= e($gaId) ?>"></script>
 <script>
   window.dataLayer = window.dataLayer || [];
   function gtag(){dataLayer.push(arguments);}
+  gtag('consent', 'default', {
+    ad_storage: 'denied',
+    ad_user_data: 'denied',
+    ad_personalization: 'denied',
+    analytics_storage: 'denied'
+  });
+  try {
+    if (localStorage.getItem('bk_consent') === 'granted') {
+      gtag('consent', 'update', { analytics_storage: 'granted' });
+    }
+  } catch (e) {}
   gtag('js', new Date());
-  gtag('config', '<?= e($gaId) ?>');
+  gtag('config', '<?= e($gaId) ?>', { anonymize_ip: true });
 </script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=<?= e($gaId) ?>"></script>
 <?php endif; ?>
 
 <!-- Local business structured data -->
@@ -100,10 +126,12 @@ echo json_encode($businessSchema, JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE)
 </head>
 <body>
 
-<div class="topbar">
+<a class="skip-link" href="#main">Skip to main content</a>
+
+<div class="topbar" role="region" aria-label="Contact details">
   <div class="container">
     <div class="topbar-contact">
-      <a href="tel:<?= e(setting('general', 'phone_primary')) ?>"><i class="fa-solid fa-phone"></i> <?= e(setting('general', 'phone_primary')) ?></a>
+      <a href="<?= e(tel_href(setting('general', 'phone_primary'))) ?>"><i class="fa-solid fa-phone"></i> <?= e(setting('general', 'phone_primary')) ?></a>
       <a href="mailto:<?= e(setting('general', 'email')) ?>"><i class="fa-solid fa-envelope"></i> <?= e(setting('general', 'email')) ?></a>
       <span><i class="fa-solid fa-clock"></i> <?= e(setting('general', 'working_hours')) ?></span>
     </div>
@@ -135,7 +163,7 @@ echo json_encode($businessSchema, JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE)
   </div>
 </header>
 
-<main>
+<main id="main">
 <?php if (!empty($flashes)): ?>
   <div class="container mt-2">
     <?php foreach ($flashes as $type => $msg): ?>

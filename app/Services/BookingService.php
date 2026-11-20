@@ -114,8 +114,11 @@ final class BookingService
         }
 
         if (!empty($filters['q'])) {
-            $where[] = '(b.booking_ref LIKE :q OR b.first_name LIKE :q OR b.last_name LIKE :q OR b.phone LIKE :q OR b.email LIKE :q OR c.name LIKE :q OR c.plate_number LIKE :q)';
-            $params[':q'] = '%' . trim($filters['q']) . '%';
+            $where[] = '(b.booking_ref LIKE :q1 OR b.first_name LIKE :q2 OR b.last_name LIKE :q3 OR b.phone LIKE :q4 OR b.email LIKE :q5 OR c.name LIKE :q6 OR c.plate_number LIKE :q7)';
+            $needle = '%' . trim($filters['q']) . '%';
+            for ($i = 1; $i <= 7; $i++) {
+                $params[':q' . $i] = $needle;
+            }
         }
 
         $sql = "SELECT b.*, CONCAT(b.first_name, ' ', b.last_name) AS full_name,
@@ -197,19 +200,6 @@ final class BookingService
         return $stmt->fetchAll();
     }
 
-
-    public function inspections(int $bookingId): array
-    {
-        $stmt = $this->db->prepare(
-            "SELECT ri.*, CONCAT(u.first_name, ' ', u.last_name) AS inspector_name
-             FROM rental_inspections ri
-             LEFT JOIN users u ON u.id = ri.inspected_by
-             WHERE ri.booking_id = :booking_id
-             ORDER BY ri.inspection_type, ri.inspected_at ASC"
-        );
-        $stmt->execute([':booking_id' => $bookingId]);
-        return $stmt->fetchAll();
-    }
 
     public function latestInspection(int $bookingId, string $type): ?array
     {
@@ -463,13 +453,6 @@ final class BookingService
         $stmt->execute([':ref'=>$bookingRef, ':hash'=>$hash]);
         $row=$stmt->fetch();
         return $row ?: null;
-    }
-
-    public function publicTokenExistsForBooking(int $id): bool
-    {
-        $stmt=$this->db->prepare('SELECT public_token_hash IS NOT NULL FROM bookings WHERE id=:id');
-        $stmt->execute([':id'=>$id]);
-        return (bool)$stmt->fetchColumn();
     }
 
     public function verifyPublicTokenForBooking(int $id, string $token): bool

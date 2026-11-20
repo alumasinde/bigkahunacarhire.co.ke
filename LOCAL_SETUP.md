@@ -5,8 +5,12 @@
 From the project root:
 
 ```bash
-php -S 127.0.0.1:8000 -t public_html
+php -S 127.0.0.1:8000 -t public_html public_html/index.php
 ```
+
+The router argument is required: without it the built-in server 404s
+extension routes such as `/sitemap.xml`, `/robots.txt` and `/llms.txt`
+instead of passing them to the front controller.
 
 Open `http://localhost:8000`.
 

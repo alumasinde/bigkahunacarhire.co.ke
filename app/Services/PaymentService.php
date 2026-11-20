@@ -287,7 +287,7 @@ final class PaymentService
              SET status = "failed",
                  result_code = :code,
                  result_desc = :message,
-                 gateway_response = :message,
+                 gateway_response = :gateway_response,
                  raw_callback = :raw
              WHERE reference = :reference
                AND status = "pending"'
@@ -296,6 +296,7 @@ final class PaymentService
         return $stmt->execute([
             ':code' => $status ?: 'failed',
             ':message' => $message,
+            ':gateway_response' => $message,
             ':raw' => $rawPayload,
             ':reference' => $reference,
         ]);
@@ -394,10 +395,13 @@ final class PaymentService
         }
 
         if (!empty($filters['q'])) {
-            $where[] = '(b.booking_ref LIKE :q OR b.first_name LIKE :q OR b.last_name LIKE :q '
-                . 'OR p.phone LIKE :q OR p.reference LIKE :q OR p.mpesa_receipt_number LIKE :q '
-                . 'OR p.gateway_transaction_id LIKE :q)';
-            $params[':q'] = '%' . trim($filters['q']) . '%';
+            $where[] = '(b.booking_ref LIKE :q1 OR b.first_name LIKE :q2 OR b.last_name LIKE :q3 '
+                . 'OR p.phone LIKE :q4 OR p.reference LIKE :q5 OR p.mpesa_receipt_number LIKE :q6 '
+                . 'OR p.gateway_transaction_id LIKE :q7)';
+            $needle = '%' . trim($filters['q']) . '%';
+            for ($i = 1; $i <= 7; $i++) {
+                $params[':q' . $i] = $needle;
+            }
         }
 
         $sql = "SELECT p.*, b.booking_ref, b.car_id, CONCAT(b.first_name, ' ', b.last_name) AS full_name,

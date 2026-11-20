@@ -24,7 +24,7 @@ foreach ($adminCssComponents as $component): ?>
 <?php endforeach; ?>
 </head>
 <body>
-<div class="login-wrap">
+<main class="login-wrap" id="main">
   <div class="login-card">
     <h1>BIG KAHUNA</h1>
     <p class="sub">Sign in to the admin panel</p>
@@ -44,6 +44,6 @@ foreach ($adminCssComponents as $component): ?>
       <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;padding:12px;">Sign In</button>
     </form>
   </div>
-</div>
+</main>
 </body>
 </html>

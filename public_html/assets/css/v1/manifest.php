@@ -5,4 +5,5 @@ return [
     '01-public.css',
     '02-components.css',
     '03-booking.css',
+    '04-seo.css',
 ];
