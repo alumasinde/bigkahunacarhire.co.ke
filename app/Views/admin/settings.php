@@ -1,6 +1,22 @@
 <?php view('admin/layout-header', ['seo' => $seo]); ?>
 
-<div class="card">
+<?php
+$settingsTabs = [
+    'general'       => ['General', 'fa-sliders'],
+    'website'       => ['Website & SEO', 'fa-globe'],
+    'payments'      => ['Payments', 'fa-credit-card'],
+    'notifications' => ['Notifications & WhatsApp', 'fa-bell'],
+    'rentals'       => ['Rental Policy & Legal', 'fa-file-contract'],
+    'integrations'  => ['Analytics & Reviews', 'fa-chart-line'],
+];
+?>
+<nav class="settings-tabs" role="tablist" aria-label="Settings sections">
+  <?php foreach ($settingsTabs as $key => [$label, $icon]): ?>
+    <a href="#<?= e($key) ?>" class="settings-tab" role="tab" id="settings-tab-<?= e($key) ?>" data-settings-tab-link="<?= e($key) ?>" aria-selected="false"><i class="fa-solid <?= e($icon) ?>"></i> <?= e($label) ?></a>
+  <?php endforeach; ?>
+</nav>
+
+<div data-settings-tab="general" class="card">
   <div class="card-header"><h2>General Settings</h2></div>
   <form action="<?= base_url('admin/settings/save') ?>" method="post">
     <?= csrf_field() ?>
@@ -21,7 +37,7 @@
   </form>
 </div>
 
-<div class="card">
+<div data-settings-tab="website" class="card">
   <div class="card-header"><h2>Website Content</h2></div>
   <p class="settings-help">All public marketing copy and customer-facing business content is stored here. Update these values without editing PHP files.</p>
   <form action="<?= base_url('admin/settings/save') ?>" method="post">
@@ -44,7 +60,12 @@
   </form>
 </div>
 
-<div class="card" id="analytics-settings">
+<?php
+$gaOld = $_SESSION['old_analytics'] ?? [];
+unset($_SESSION['old_analytics']);
+$gaVal = static fn(string $key, string $default): string => (string) ($gaOld[$key] ?? setting('analytics', $key, $default));
+?>
+<div data-settings-tab="integrations" class="card" id="analytics-settings">
   <div class="card-header"><h2><i class="fa-brands fa-google"></i> Google Analytics</h2></div>
   <p style="color:var(--color-text-faint);font-size:0.85rem;margin-bottom:16px;">Paste the Measurement ID from Google Analytics → Admin → Data streams → your web stream (it starts with <code>G-</code>). When consent is required, Google's script does not load until a visitor accepts the cookie banner.</p>
   <form action="<?= base_url('admin/settings/save') ?>" method="post">
@@ -54,19 +75,19 @@
       <div class="form-group">
         <label for="analytics_enabled">Analytics</label>
         <select id="analytics_enabled" name="settings[analytics_enabled]">
-          <option value="0" <?= setting('analytics', 'analytics_enabled', '0') !== '1' ? 'selected' : '' ?>>Disabled</option>
-          <option value="1" <?= setting('analytics', 'analytics_enabled', '0') === '1' ? 'selected' : '' ?>>Enabled</option>
+          <option value="0" <?= $gaVal('analytics_enabled', '0') !== '1' ? 'selected' : '' ?>>Disabled</option>
+          <option value="1" <?= $gaVal('analytics_enabled', '0') === '1' ? 'selected' : '' ?>>Enabled</option>
         </select>
       </div>
       <div class="form-group">
         <label for="ga4_measurement_id">Measurement ID</label>
-        <input type="text" id="ga4_measurement_id" name="settings[ga4_measurement_id]" value="<?= e(setting('analytics', 'ga4_measurement_id')) ?>" placeholder="G-XXXXXXXXXX" maxlength="24" autocomplete="off">
+        <input type="text" id="ga4_measurement_id" name="settings[ga4_measurement_id]" value="<?= e($gaOld['ga4_measurement_id_raw'] ?? setting('analytics', 'ga4_measurement_id')) ?>" placeholder="G-XXXXXXXXXX" maxlength="24" autocomplete="off">
       </div>
       <div class="form-group">
         <label for="analytics_consent_required">Consent before Google Analytics loads</label>
         <select id="analytics_consent_required" name="settings[analytics_consent_required]">
-          <option value="1" <?= setting('analytics', 'analytics_consent_required', '1') !== '0' ? 'selected' : '' ?>>Required (show cookie banner)</option>
-          <option value="0" <?= setting('analytics', 'analytics_consent_required', '1') === '0' ? 'selected' : '' ?>>Not required</option>
+          <option value="1" <?= $gaVal('analytics_consent_required', '1') !== '0' ? 'selected' : '' ?>>Required (show cookie banner)</option>
+          <option value="0" <?= $gaVal('analytics_consent_required', '1') === '0' ? 'selected' : '' ?>>Not required</option>
         </select>
       </div>
     </div>
@@ -75,7 +96,7 @@
   </form>
 </div>
 
-<div class="card">
+<div data-settings-tab="website" class="card">
   <div class="card-header"><h2>SEO Settings</h2></div>
   <p style="color:var(--color-text-faint);font-size:0.85rem;margin-bottom:16px;">Controls page titles, meta descriptions and other SEO metadata across the site. Per-page fields (e.g. <code>home_title</code>) override the site-wide defaults.</p>
   <form action="<?= base_url('admin/settings/save') ?>" method="post">
@@ -97,7 +118,7 @@
   </form>
 </div>
 
-<div class="card">
+<div data-settings-tab="notifications" class="card">
   <div class="card-header"><h2>Notification Settings</h2></div>
   <p class="settings-help">Control operational alerts. Email/SMS credentials remain in <code>.env</code>. WhatsApp is provider-based so booking logic does not need to know which provider you use.</p>
   <form action="<?= base_url('admin/settings/save') ?>" method="post">
@@ -139,7 +160,7 @@
   </form>
 </div>
 
-<div class="card">
+<div data-settings-tab="rentals" class="card">
   <div class="card-header"><h2>Legal Settings</h2></div>
   <p style="color:var(--color-text-faint);font-size:0.85rem;margin-bottom:16px;">
     Manage the public Privacy Policy and Terms of Service, as well as the booking terms and damage disclaimer.
@@ -176,7 +197,7 @@
   </form>
 </div>
 
-<div class="card payment-settings-card">
+<div data-settings-tab="payments" class="card payment-settings-card">
   <div class="card-header"><h2>Paystack Settings</h2></div>
   <p style="color:var(--color-text-faint);font-size:0.85rem;margin-bottom:16px;">
     Configure the online booking deposit without touching code. API credentials remain on the server
@@ -237,9 +258,9 @@
   </form>
 </div>
 
-<div class="card payment-settings-card"><div class="card-header"><h2>Reviews Settings</h2></div><p style="color:var(--color-text-faint);font-size:.85rem;margin-bottom:16px;">Connect Google Business Profile and Tripadvisor so recent reviews can appear on the website. API secrets remain in .env.</p><form action="<?=base_url('admin/settings/save')?>" method="post"><?=csrf_field()?><input type="hidden" name="group" value="reviews"><div class="form-row"><div class="form-group"><label>Reviews on Website</label><select name="settings[enabled]"><option value="1" <?=setting('reviews','enabled','1')==='1'?'selected':''?>>Enabled</option><option value="0" <?=setting('reviews','enabled','1')==='0'?'selected':''?>>Disabled</option></select></div><div class="form-group"><label>Homepage Review Count</label><input type="number" min="1" max="12" name="settings[home_limit]" value="<?=e(setting('reviews','home_limit','6'))?>"></div><div class="form-group"><label>Google Reviews</label><select name="settings[google_enabled]"><option value="1" <?=setting('reviews','google_enabled','1')==='1'?'selected':''?>>Enabled</option><option value="0" <?=setting('reviews','google_enabled','1')==='0'?'selected':''?>>Disabled</option></select></div><div class="form-group"><label>Tripadvisor Reviews</label><select name="settings[tripadvisor_enabled]"><option value="1" <?=setting('reviews','tripadvisor_enabled','1')==='1'?'selected':''?>>Enabled</option><option value="0" <?=setting('reviews','tripadvisor_enabled','1')==='0'?'selected':''?>>Disabled</option></select></div></div><div class="form-row"><div class="form-group"><label>Google Business Account ID</label><input type="text" name="settings[google_account_id]" value="<?=e(setting('reviews','google_account_id',''))?>" placeholder="accounts/123... or numeric ID"><small>Used for review synchronization; .env remains the fallback.</small></div><div class="form-group"><label>Google Location ID</label><input type="text" name="settings[google_location_id]" value="<?=e(setting('reviews','google_location_id',''))?>" placeholder="123456789"><small>Business Profile location ID; .env remains the fallback.</small></div><div class="form-group"><label>Google Place ID</label><input type="text" name="settings[google_place_id]" value="<?=e(setting('reviews','google_place_id',''))?>" placeholder="ChIJ..."><small>Used for the Google write-a-review link if no custom URL is supplied.</small></div><div class="form-group"><label>Google Review URL</label><input type="url" name="settings[google_review_url]" value="<?=e(setting('reviews','google_review_url',''))?>"></div><div class="form-group"><label>Tripadvisor Location ID</label><input type="text" name="settings[tripadvisor_location_id]" value="<?=e(setting('reviews','tripadvisor_location_id',''))?>" placeholder="12345678"><small>Also set TRIPADVISOR_LOCATION_ID in .env for syncing.</small></div><div class="form-group"><label>Tripadvisor Review URL</label><input type="url" name="settings[tripadvisor_review_url]" value="<?=e(setting('reviews','tripadvisor_review_url',''))?>"></div></div><div class="form-group"><label>Review Request CTA</label><select name="settings[request_enabled]"><option value="1" <?=setting('reviews','request_enabled','1')==='1'?'selected':''?>>Show after completed rental</option><option value="0" <?=setting('reviews','request_enabled','1')==='0'?'selected':''?>>Disabled</option></select><small>Completed customers see direct links to leave a Google or Tripadvisor review.</small></div><div class="settings-security-note"><i class="fa-solid fa-key"></i><span><strong>Server credentials:</strong> GOOGLE_REVIEW_CLIENT_ID, GOOGLE_REVIEW_CLIENT_SECRET, GOOGLE_REVIEW_REFRESH_TOKEN, GOOGLE_REVIEW_ACCOUNT_ID, GOOGLE_REVIEW_LOCATION_ID, TRIPADVISOR_API_KEY and TRIPADVISOR_LOCATION_ID belong in .env.</span></div><button class="btn btn-primary"><i class="fa-solid fa-floppy-disk"></i> Save Review Settings</button></form></div>
+<div data-settings-tab="integrations" class="card payment-settings-card"><div class="card-header"><h2>Reviews Settings</h2></div><p style="color:var(--color-text-faint);font-size:.85rem;margin-bottom:16px;">Connect Google Business Profile and Tripadvisor so recent reviews can appear on the website. API secrets remain in .env.</p><form action="<?=base_url('admin/settings/save')?>" method="post"><?=csrf_field()?><input type="hidden" name="group" value="reviews"><div class="form-row"><div class="form-group"><label>Reviews on Website</label><select name="settings[enabled]"><option value="1" <?=setting('reviews','enabled','1')==='1'?'selected':''?>>Enabled</option><option value="0" <?=setting('reviews','enabled','1')==='0'?'selected':''?>>Disabled</option></select></div><div class="form-group"><label>Homepage Review Count</label><input type="number" min="1" max="12" name="settings[home_limit]" value="<?=e(setting('reviews','home_limit','6'))?>"></div><div class="form-group"><label>Google Reviews</label><select name="settings[google_enabled]"><option value="1" <?=setting('reviews','google_enabled','1')==='1'?'selected':''?>>Enabled</option><option value="0" <?=setting('reviews','google_enabled','1')==='0'?'selected':''?>>Disabled</option></select></div><div class="form-group"><label>Tripadvisor Reviews</label><select name="settings[tripadvisor_enabled]"><option value="1" <?=setting('reviews','tripadvisor_enabled','1')==='1'?'selected':''?>>Enabled</option><option value="0" <?=setting('reviews','tripadvisor_enabled','1')==='0'?'selected':''?>>Disabled</option></select></div></div><div class="form-row"><div class="form-group"><label>Google Business Account ID</label><input type="text" name="settings[google_account_id]" value="<?=e(setting('reviews','google_account_id',''))?>" placeholder="accounts/123... or numeric ID"><small>Used for review synchronization; .env remains the fallback.</small></div><div class="form-group"><label>Google Location ID</label><input type="text" name="settings[google_location_id]" value="<?=e(setting('reviews','google_location_id',''))?>" placeholder="123456789"><small>Business Profile location ID; .env remains the fallback.</small></div><div class="form-group"><label>Google Place ID</label><input type="text" name="settings[google_place_id]" value="<?=e(setting('reviews','google_place_id',''))?>" placeholder="ChIJ..."><small>Used for the Google write-a-review link if no custom URL is supplied.</small></div><div class="form-group"><label>Google Review URL</label><input type="url" name="settings[google_review_url]" value="<?=e(setting('reviews','google_review_url',''))?>"></div><div class="form-group"><label>Tripadvisor Location ID</label><input type="text" name="settings[tripadvisor_location_id]" value="<?=e(setting('reviews','tripadvisor_location_id',''))?>" placeholder="12345678"><small>Also set TRIPADVISOR_LOCATION_ID in .env for syncing.</small></div><div class="form-group"><label>Tripadvisor Review URL</label><input type="url" name="settings[tripadvisor_review_url]" value="<?=e(setting('reviews','tripadvisor_review_url',''))?>"></div></div><div class="form-group"><label>Review Request CTA</label><select name="settings[request_enabled]"><option value="1" <?=setting('reviews','request_enabled','1')==='1'?'selected':''?>>Show after completed rental</option><option value="0" <?=setting('reviews','request_enabled','1')==='0'?'selected':''?>>Disabled</option></select><small>Completed customers see direct links to leave a Google or Tripadvisor review.</small></div><div class="settings-security-note"><i class="fa-solid fa-key"></i><span><strong>Server credentials:</strong> GOOGLE_REVIEW_CLIENT_ID, GOOGLE_REVIEW_CLIENT_SECRET, GOOGLE_REVIEW_REFRESH_TOKEN, GOOGLE_REVIEW_ACCOUNT_ID, GOOGLE_REVIEW_LOCATION_ID, TRIPADVISOR_API_KEY and TRIPADVISOR_LOCATION_ID belong in .env.</span></div><button class="btn btn-primary"><i class="fa-solid fa-floppy-disk"></i> Save Review Settings</button></form></div>
 
-<div class="card">
+<div data-settings-tab="rentals" class="card">
   <div class="card-header"><h2>Rental Policy</h2></div>
   <p style="color:var(--color-text-faint);font-size:0.85rem;margin-bottom:16px;">
     Controls vehicle turnaround between bookings and late-return charges. These were previously
@@ -269,4 +290,33 @@
   </form>
 </div>
 
+
+<script>
+(function(){
+  // Show one settings group at a time. The tab lives in the URL hash, so a
+  // save (which redirects back to #tab) returns you to the same tab.
+  var links=[].slice.call(document.querySelectorAll('[data-settings-tab-link]'));
+  var cards=[].slice.call(document.querySelectorAll('[data-settings-tab]'));
+  if(!links.length)return;
+  var keys=links.map(function(l){return l.getAttribute('data-settings-tab-link');});
+  function tabFromHash(){
+    var hash=(window.location.hash||'').replace('#','');
+    if(keys.indexOf(hash)!==-1)return hash;
+    // Old anchors such as #analytics-settings open the tab that holds them.
+    var target=hash?document.getElementById(hash):null;
+    var card=target&&target.closest?target.closest('[data-settings-tab]'):null;
+    return card?card.getAttribute('data-settings-tab'):keys[0];
+  }
+  function show(key){
+    cards.forEach(function(c){c.hidden=c.getAttribute('data-settings-tab')!==key;});
+    links.forEach(function(l){var on=l.getAttribute('data-settings-tab-link')===key;l.classList.toggle('is-active',on);l.setAttribute('aria-selected',on?'true':'false');});
+  }
+  links.forEach(function(l){l.addEventListener('click',function(e){
+    e.preventDefault();var key=l.getAttribute('data-settings-tab-link');
+    history.replaceState(null,'','#'+key);show(key);
+  });});
+  window.addEventListener('hashchange',function(){show(tabFromHash());});
+  show(tabFromHash());
+})();
+</script>
 <?php view('admin/layout-footer'); ?>

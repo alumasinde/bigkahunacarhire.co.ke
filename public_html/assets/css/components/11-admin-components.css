@@ -96,3 +96,12 @@ table.data-table tr:hover td { background: #FAFBFB; }
 .booking-availability-message.success { background: var(--color-success-bg); color: var(--color-success); border-color: rgba(30,123,77,0.3); }
 .booking-availability-message.warning { background: var(--color-warning-bg); color: var(--color-warning-text, var(--color-warning)); border-color: rgba(183,121,31,0.3); }
 .booking-availability-message.error { background: var(--color-error-bg); color: var(--color-error); border-color: rgba(192,57,43,0.3); }
+
+/* Settings page tabs */
+.settings-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 18px; padding: 6px; background: var(--color-surface, #fff); border: 1px solid var(--color-border); border-radius: 12px; position: sticky; top: 0; z-index: 5; }
+.settings-tab { display: inline-flex; align-items: center; gap: 8px; padding: 9px 14px; border-radius: 8px; font-size: 0.86rem; font-weight: 600; color: var(--color-text-faint); text-decoration: none; white-space: nowrap; }
+.settings-tab:hover { background: #F5F4F0; color: inherit; }
+.settings-tab.is-active { background: #111516; color: #fff; }
+.settings-tab:focus-visible { outline: 3px solid rgba(227,179,60,.45); outline-offset: 2px; }
+[data-settings-tab][hidden] { display: none !important; }
+@media (max-width: 720px) { .settings-tabs { flex-wrap: nowrap; overflow-x: auto; } }

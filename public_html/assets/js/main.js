@@ -40,8 +40,9 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   }
 
-  // Auto-dismiss flash alerts
-  document.querySelectorAll('.alert').forEach(function (alert) {
+  // Auto-dismiss success alerts only. Errors stay until the page changes,
+  // so there is time to read what went wrong.
+  document.querySelectorAll('.alert:not(.alert-error)').forEach(function (alert) {
     setTimeout(function () {
       alert.style.transition = 'opacity 0.4s ease';
       alert.style.opacity = '0';

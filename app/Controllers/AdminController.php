@@ -1482,6 +1482,19 @@ final class AdminController
         ]);
     }
 
+    /** Settings tab that holds a settings group, so a save returns to the same tab. */
+    private static function settingsTabFor(string $group): string
+    {
+        return match ($group) {
+            'website', 'seo'         => 'website',
+            'paystack'               => 'payments',
+            'notifications'          => 'notifications',
+            'legal', 'rental'        => 'rentals',
+            'analytics', 'reviews'   => 'integrations',
+            default                  => 'general',
+        };
+    }
+
     public function saveSettings(): void
     {
         Auth::requirePermission('settings.manage');
@@ -1495,23 +1508,38 @@ final class AdminController
         unset($values['csrf_token']);
 
         if ($group === 'analytics') {
+            $rawId = (string) ($values['ga4_measurement_id'] ?? '');
+            // Copying from Google Analytics often brings invisible characters
+            // (non-breaking spaces, zero-width spaces). Strip every kind of
+            // whitespace, then pull the G- ID out, so pasting the ID, the
+            // gtag.js URL or the whole Google tag snippet all work.
+            $cleanId = strtoupper((string) preg_replace('/[\s\x{00A0}\x{200B}-\x{200D}\x{2060}\x{FEFF}]+/u', '', $rawId));
+            if (preg_match('/G-[A-Z0-9]{4,20}/', $cleanId, $m)) {
+                $cleanId = $m[0];
+            }
             $values = [
                 'analytics_enabled'          => ($values['analytics_enabled'] ?? '0') === '1' ? '1' : '0',
-                'ga4_measurement_id'         => strtoupper(trim((string) ($values['ga4_measurement_id'] ?? ''))),
+                'ga4_measurement_id'         => $cleanId,
                 'analytics_consent_required' => ($values['analytics_consent_required'] ?? '1') === '0' ? '0' : '1',
             ];
-            if ($values['ga4_measurement_id'] !== '' && !preg_match('/^G-[A-Z0-9]{4,20}$/', $values['ga4_measurement_id'])) {
-                flash('error', 'That does not look like a GA4 Measurement ID. It should look like G-XXXXXXXXXX.');
-                redirect('admin/settings#analytics-settings');
+            $error = null;
+            if ($cleanId !== '' && !preg_match('/^G-[A-Z0-9]{4,20}$/', $cleanId)) {
+                $error = ctype_digit($cleanId)
+                    ? 'That is the Stream ID. Use the Measurement ID instead: in Google Analytics go to Admin → Data streams → your website stream, and copy the ID that starts with G-.'
+                    : 'That does not look like a GA4 Measurement ID. It should start with G- (for example G-AB12CD34EF).';
+            } elseif ($values['analytics_enabled'] === '1' && $cleanId === '') {
+                $error = 'Add your Measurement ID before enabling Google Analytics.';
             }
-            if ($values['analytics_enabled'] === '1' && $values['ga4_measurement_id'] === '') {
-                flash('error', 'Add your Measurement ID before enabling Google Analytics.');
-                redirect('admin/settings#analytics-settings');
+            if ($error !== null) {
+                // Keep what was typed so it isn't lost when the page reloads.
+                $_SESSION['old_analytics'] = $values + ['ga4_measurement_id_raw' => trim($rawId)];
+                flash('error', $error);
+                redirect('admin/settings#integrations');
             }
         }
 
         SettingsService::make()->saveGroup($group, $values);
         flash('success', ucfirst($group) . ' settings updated.');
-        redirect('admin/settings');
+        redirect('admin/settings#' . self::settingsTabFor($group));
     }
 }
