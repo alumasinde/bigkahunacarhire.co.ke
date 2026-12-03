@@ -38,18 +38,37 @@ final class NotificationService
                 . "(ref <strong>{$booking['booking_ref']}</strong>), from "
                 . date('d M Y, H:i', strtotime($booking['pickup_date'])) . ' to '
                 . date('d M Y, H:i', strtotime($booking['return_date'])) . '. '
-                . 'Total: ' . money($booking['total_price']) . '.<br><br>'
+                . 'Total: ' . booking_total_label($booking) . '.<br><br>'
                 . 'Our team will confirm your reservation shortly. Keep your booking reference for follow-up and payment.'
         );
         $sms = "Big Kahuna Car Hire: Booking {$booking['booking_ref']} received for {$booking['car_name']}. "
-            . "Total " . money($booking['total_price']) . ". We'll confirm shortly.";
+            . "Total " . booking_total_label($booking) . ". We'll confirm shortly.";
 
         $this->sendBoth($booking['email'] ?? null, $booking['phone'] ?? null, $subject, $html, $sms, (int)$booking['id'], 'booking_received');
         $this->sendCustomerWhatsAppTemplate($booking, 'booking_received', [
             $booking['first_name'], $booking['booking_ref'], $booking['car_name'],
             date('d M Y, H:i', strtotime($booking['pickup_date'])),
-            money($booking['total_price']),
+            booking_total_label($booking),
         ]);
+    }
+
+    /** Tell the customer the price the team has set on a quote-request booking. */
+    public function notifyQuoteReady(array $booking): void
+    {
+        $subject = "Your Quote — {$booking['booking_ref']}";
+        $html = $this->wrapEmail(
+            "Hi {$booking['first_name']},",
+            "Your quotation for the <strong>{$booking['car_name']}</strong> "
+                . "(ref <strong>{$booking['booking_ref']}</strong>), "
+                . date('d M Y, H:i', strtotime($booking['pickup_date'])) . ' to '
+                . date('d M Y, H:i', strtotime($booking['return_date'])) . ', is '
+                . '<strong>' . money($booking['total_price']) . '</strong>.<br><br>'
+                . 'Open your booking link to pay the deposit and secure the vehicle, or reply to us with any questions.'
+        );
+        $sms = "Big Kahuna Car Hire: Your quote for {$booking['car_name']} (ref {$booking['booking_ref']}) is "
+            . money($booking['total_price']) . ". Open your booking link to pay the deposit.";
+
+        $this->sendBoth($booking['email'] ?? null, $booking['phone'] ?? null, $subject, $html, $sms, (int)$booking['id'], 'quote_ready');
     }
 
     public function notifyPaymentReceived(array $booking, array $payment): void
@@ -235,27 +254,27 @@ final class NotificationService
         $html = $this->wrapEmail(
             'New booking received',
             "{$booking['first_name']} {$booking['last_name']} ({$booking['phone']}) booked the "
-                . "<strong>{$booking['car_name']}</strong> for " . money($booking['total_price']) . '. '
+                . "<strong>{$booking['car_name']}</strong> for " . booking_total_label($booking) . '. '
                 . "Ref: {$booking['booking_ref']}."
         );
         $sms = "New booking {$booking['booking_ref']}: {$booking['first_name']} {$booking['last_name']} — "
-            . "{$booking['car_name']}, " . money($booking['total_price']) . '.';
+            . "{$booking['car_name']}, " . booking_total_label($booking) . '.';
 
         $this->sendBoth($adminEmail, $adminPhone, $subject, $html, $sms, (int)$booking['id'], 'admin_new_booking');
 
         $adminUrl = base_url('admin/bookings/' . (int)$booking['id']);
         $this->notifyAdminWhatsApp(
-            "🚗 *NEW BOOKING* — {$booking['booking_ref']}\n\n"
+            "🚗 *NEW " . (booking_quote_pending($booking) ? 'QUOTE REQUEST' : 'BOOKING') . "* —{$booking['booking_ref']}\n\n"
                 . "👤 {$booking['first_name']} {$booking['last_name']}\n"
                 . "📱 {$booking['phone']}\n"
                 . "🚙 {$booking['car_name']}\n"
                 . "🗓 " . date('d M Y, H:i', strtotime($booking['pickup_date'])) . " → " . date('d M Y, H:i', strtotime($booking['return_date'])) . "\n"
                 . "📍 {$booking['pickup_location']} → {$booking['dropoff_location']}\n"
                 . "🚘 " . (($booking['driver_option'] ?? '') === 'with_driver' ? 'With chauffeur' : 'Self-drive') . "\n"
-                . "💰 Total: " . money($booking['total_price']) . "\n"
+                . "💰 Total: " . booking_total_label($booking) . "\n"
                 . "\n🔎 Open booking: {$adminUrl}",
             'admin_new_booking',
-            [$booking['booking_ref'], $booking['first_name'].' '.$booking['last_name'], $booking['car_name'], money($booking['total_price'])]
+            [$booking['booking_ref'], $booking['first_name'].' '.$booking['last_name'], $booking['car_name'], booking_total_label($booking)]
         );
     }
 

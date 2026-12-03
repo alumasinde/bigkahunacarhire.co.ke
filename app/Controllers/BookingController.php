@@ -111,11 +111,17 @@ final class BookingController
             redirect('book');
         }
 
-        $totalPrice = $days * (float) $car['price_per_day'];
-
         $driverOption = $_POST['driver_option'] === 'with_driver' ? 'with_driver' : 'self_drive';
-        if ($driverOption === 'with_driver') {
-            $totalPrice += $days * $carService->effectiveChauffeurFee($car);
+        $isQuote = car_is_quote($car);
+
+        // Quote-priced vehicles are booked as a quote request: the team sets
+        // the price on the booking before any payment can be taken.
+        $totalPrice = 0.0;
+        if (!$isQuote) {
+            $totalPrice = $days * (float) $car['price_per_day'];
+            if ($driverOption === 'with_driver') {
+                $totalPrice += $days * $carService->effectiveChauffeurFee($car);
+            }
         }
 
         $firstName = trim($_POST['first_name']);
@@ -152,6 +158,7 @@ final class BookingController
             'driver_option'          => $driverOption,
             'total_days'             => $days,
             'total_price'            => $totalPrice,
+            'quote_status'           => $isQuote ? 'pending' : 'none',
             'notes'                  => trim($_POST['notes'] ?? ''),
             'terms_accepted'         => 1,
             'terms_accepted_at'      => date('Y-m-d H:i:s'),
@@ -179,7 +186,9 @@ final class BookingController
         $notifications->notifyAdminNewBooking($booking);
         $_SESSION['last_booking_id'] = $bookingId;
         $_SESSION['last_booking_token'] = $publicToken;
-        flash('success', "Booking received! Your reference is {$booking['booking_ref']}. Our team will confirm via phone or email shortly.");
+        flash('success', $isQuote
+            ? "Quote request received! Your reference is {$booking['booking_ref']}. We will send your quotation via phone, WhatsApp or email shortly."
+            : "Booking received! Your reference is {$booking['booking_ref']}. Our team will confirm via phone or email shortly.");
         redirect('book/confirmation?id=' . $bookingId);
     }
 

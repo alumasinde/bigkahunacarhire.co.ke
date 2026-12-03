@@ -6,13 +6,13 @@
     <div class="booking-success-icon"><i class="fa-solid fa-check"></i></div>
     <?php $isConfirmed = $booking && ($booking['status'] ?? '') === 'confirmed'; ?>
     <h1><?= e($isConfirmed ? $w('confirmation_confirmed_title') : $w('confirmation_received_title')) ?><?= $booking ? ', ' . e($booking['first_name']) : '' ?>!</h1>
-    <p class="booking-success-lead"><?= e($isConfirmed ? $w('confirmation_confirmed_lead') : $w('confirmation_received_lead')) ?></p>
+    <p class="booking-success-lead"><?= e($booking && booking_quote_pending($booking) ? 'Your quote request is in our system. We will send your price shortly — no payment is needed until then.' : ($isConfirmed ? $w('confirmation_confirmed_lead') : $w('confirmation_received_lead'))) ?></p>
 
     <?php if ($booking): ?>
       <div class="booking-reference-card">
         <span>Booking reference</span>
         <strong><?= e($booking['booking_ref']) ?></strong>
-        <small><?= e($booking['car_name']) ?> &middot; <?= money($booking['total_price']) ?> total</small>
+        <small><?= e($booking['car_name']) ?> &middot; <?= booking_quote_pending($booking) ? 'Quote to follow' : money($booking['total_price']) . ' total' ?></small>
       </div>
 
       <?php if (!empty($publicToken)): ?>
@@ -41,7 +41,13 @@
         $paymentLabel = $paymentPurpose === 'balance' ? 'Pay remaining balance' : 'Pay deposit';
       ?>
 
-      <?php if ($balance <= 0): ?>
+      <?php if (booking_quote_pending($booking)): ?>
+        <div class="booking-quote-panel" role="status">
+          <strong><i class="fa-solid fa-file-invoice"></i> Your quotation is being prepared</strong>
+          <span>This vehicle is priced on request. We will send the price for your dates by phone, WhatsApp or email. Use the booking link above to pay the deposit once your quote is ready.</span>
+        </div>
+
+      <?php elseif ($balance <= 0): ?>
         <div class="payment-state payment-state-success">
           <i class="fa-solid fa-circle-check"></i>
           <div>
@@ -137,7 +143,7 @@
   </div>
 </section>
 
-<?php if ($booking && $paystackEnabled): ?>
+<?php if ($booking && $paystackEnabled && !booking_quote_pending($booking)): ?>
 <script src="https://js.paystack.co/v2/inline.js"></script>
 <script>
 (function(){
@@ -238,7 +244,7 @@
   if(typeof window.bkTrack!=='function')return;
   var items=[{item_id:<?= json_encode((string)$booking['car_id']) ?>,item_name:<?= json_encode((string)$booking['car_name']) ?>,item_category:'car_rental',price:<?= json_encode((float)$booking['total_price']) ?>,quantity:1}];
   bkTrack('booking_submitted',{currency:<?= json_encode(setting('general','currency','KES')) ?>,value:<?= json_encode((float)$booking['total_price']) ?>,transaction_id:<?= json_encode((string)$booking['booking_ref']) ?>,items:items});
-  <?php if ($balance <= 0): ?>bkTrack('purchase',{currency:<?= json_encode(setting('general','currency','KES')) ?>,value:<?= json_encode((float)$paidAmount) ?>,transaction_id:<?= json_encode((string)$booking['booking_ref']) ?>,items:items});<?php endif; ?>
+  <?php if ($balance <= 0 && !booking_quote_pending($booking)): ?>bkTrack('purchase',{currency:<?= json_encode(setting('general','currency','KES')) ?>,value:<?= json_encode((float)$paidAmount) ?>,transaction_id:<?= json_encode((string)$booking['booking_ref']) ?>,items:items});<?php endif; ?>
 })();
 </script>
 <?php endif; ?>

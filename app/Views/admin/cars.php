@@ -19,7 +19,7 @@
             <tr>
               <td><?= e($car['name']) ?><br><small style="color:var(--color-text-faint);"><?= e($car['plate_number'] ?? '') ?></small></td>
               <td><?= e($car['category_name'] ?? '—') ?></td>
-              <td><?= money($car['price_per_day']) ?></td>
+              <td><?= car_is_quote($car) ? '<span class="badge badge-pending">Quote</span>' : money($car['price_per_day']) ?></td>
               <td><span class="badge badge-<?= e($car['status']) ?>"><?= e(ucfirst($car['status'])) ?></span></td>
               <td><?= $car['featured'] ? '<i class="fa-solid fa-star" style="color:var(--color-accent-500);"></i>' : '—' ?></td>
               <td>

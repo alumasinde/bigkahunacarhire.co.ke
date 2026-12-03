@@ -4,7 +4,12 @@
 <?php
 // Per-car structured data — lets Google show price/availability directly
 // in search results for this listing, not just the sitewide business info.
-$availabilitySchema = $car['status'] === 'available' ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock';
+$isQuote = car_is_quote($car);
+// The car's status says what it is doing *now* ('booked' = out on hire).
+// Bookings are checked by date, so a car on hire can still be booked for
+// other dates; only maintenance/retired cars cannot be booked at all.
+$isBookable = in_array($car['status'], ['available', 'booked'], true);
+$availabilitySchema = $isBookable ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock';
 $carJsonLd = [
     '@context'               => 'https://schema.org',
     '@type'                  => 'Car',
@@ -25,6 +30,10 @@ $carJsonLd = [
         'url'           => base_url('fleet/' . $car['slug']),
     ],
 ];
+if ($isQuote) {
+    // No published price: an Offer without a price is invalid structured data.
+    unset($carJsonLd['offers']);
+}
 if (!empty($car['image_path'])) {
     $carJsonLd['image'] = car_image_url($car['image_path']);
 }
@@ -81,12 +90,28 @@ if (!empty($car['image_path'])) {
 
     <div class="bk-detail-booking">
       <p class="bk-car-cat"><?= e($car['category_name'] ?? '') ?></p>
-      <div class="bk-detail-price"><small><?= e($w('vehicle_daily_rate_label')) ?></small><?= money($car['price_per_day']) ?></div>
-      <?php $chauffeurFee = CarService::make()->effectiveChauffeurFee($car); ?>
-      <?php if ($chauffeurFee > 0): ?><p class="status-text"><i class="fa-solid fa-id-badge"></i> <?= e($w('vehicle_chauffeur_prefix')) ?> +<?= money($chauffeurFee) ?>/day</p><?php endif; ?>
-      <div class="bk-status"><span><?= e($w('vehicle_availability_label')) ?></span><strong class="<?= $car['status'] === 'available' ? 'status-available' : 'status-unavailable' ?>"><?= e(ucfirst($car['status'])) ?></strong></div>
-      <a href="<?= base_url('book?car=' . (int) $car['id']) ?>" class="btn btn-primary btn-block"><i class="fa-solid fa-calendar-check"></i> <?= e($w('vehicle_book_button')) ?></a>
-      <a href="https://wa.me/<?= e(setting('general', 'whatsapp_number')) ?>?text=<?= urlencode($w('vehicle_whatsapp_interest') . ' ' . $car['name']) ?>" target="_blank" rel="noopener" class="btn btn-outline btn-on-light btn-block mt-2"><i class="fa-brands fa-whatsapp"></i> <?= e($w('vehicle_whatsapp_button')) ?></a>
+      <?php if ($isQuote): ?>
+        <div class="bk-detail-price bk-detail-price-quote"><small><?= e($w('vehicle_quote_title', 'Pricing on request')) ?></small><?= e($w('price_quote_label', 'Request a Quote')) ?></div>
+        <p class="bk-detail-quote-text"><?= e($w('vehicle_quote_text', 'Rates depend on your dates, route and whether you need a chauffeur. Send your trip details and we will reply with a quotation.')) ?></p>
+      <?php else: ?>
+        <div class="bk-detail-price"><small><?= e($w('vehicle_daily_rate_label')) ?></small><?= money($car['price_per_day']) ?></div>
+        <?php $chauffeurFee = CarService::make()->effectiveChauffeurFee($car); ?>
+        <?php if ($chauffeurFee > 0): ?><p class="status-text"><i class="fa-solid fa-id-badge"></i> <?= e($w('vehicle_chauffeur_prefix')) ?> +<?= money($chauffeurFee) ?>/day</p><?php endif; ?>
+      <?php endif; ?>
+      <div class="bk-status"><span><?= e($w('vehicle_availability_label')) ?></span><strong class="<?= $isBookable ? 'status-available' : 'status-unavailable' ?>"><?= e($isBookable ? 'Available to book' : 'Temporarily unavailable') ?></strong></div>
+      <?php if ($car['status'] === 'booked'): ?><p class="status-text bk-status-note"><i class="fa-solid fa-circle-info"></i> Currently on hire — choose your dates to check availability.</p><?php endif; ?>
+      <?php $waNumber = setting('general', 'whatsapp_number'); ?>
+      <?php if ($isQuote): ?>
+        <a href="<?= base_url('book?car=' . (int) $car['id']) ?>" class="btn btn-primary btn-block"><i class="fa-solid fa-calendar-check"></i> <?= e($w('vehicle_request_booking_button', 'Request a Booking')) ?></a>
+        <?php if ($waNumber !== ''): ?>
+          <a href="https://wa.me/<?= e($waNumber) ?>?text=<?= urlencode($w('vehicle_quote_whatsapp_text', 'Hi, please send me a quote for the') . ' ' . $car['name'] . '.') ?>" target="_blank" rel="noopener" class="btn btn-outline btn-on-light btn-block mt-2"><i class="fa-solid fa-file-invoice"></i> <?= e($w('vehicle_quote_button', 'Get a Quote')) ?></a>
+        <?php else: ?>
+          <a href="<?= base_url('contact') ?>" class="btn btn-outline btn-on-light btn-block mt-2"><i class="fa-solid fa-file-invoice"></i> <?= e($w('vehicle_quote_button', 'Get a Quote')) ?></a>
+        <?php endif; ?>
+      <?php else: ?>
+        <a href="<?= base_url('book?car=' . (int) $car['id']) ?>" class="btn btn-primary btn-block"><i class="fa-solid fa-calendar-check"></i> <?= e($w('vehicle_book_button')) ?></a>
+        <a href="https://wa.me/<?= e($waNumber) ?>?text=<?= urlencode($w('vehicle_whatsapp_interest') . ' ' . $car['name']) ?>" target="_blank" rel="noopener" class="btn btn-outline btn-on-light btn-block mt-2"><i class="fa-brands fa-whatsapp"></i> <?= e($w('vehicle_whatsapp_button')) ?></a>
+      <?php endif; ?>
     </div>
   </div>
 </section>
@@ -110,7 +135,7 @@ $vehicleSchema = [
     'url' => $vehicleUrl,
     'priceCurrency' => setting('general','currency','KES'),
     'price' => (string)$car['price_per_day'],
-    'availability' => $car['status'] === 'available' ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+    'availability' => $availabilitySchema,
     'itemCondition' => 'https://schema.org/UsedCondition',
   ],
   'additionalProperty' => array_values(array_filter([
@@ -122,9 +147,10 @@ $vehicleSchema = [
   ])),
 ];
 if (!$vehicleImage) unset($vehicleSchema['image']);
+if ($isQuote) unset($vehicleSchema['offers']);
 if (!$vehicleSchema['category']) unset($vehicleSchema['category']);
 ?>
-<script type="application/ld+json"><?= json_encode($vehicleSchema, JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE) ?></script>
+<?php if (!$isQuote): // Product rich results require an offer with a price ?><script type="application/ld+json"><?= json_encode($vehicleSchema, JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE) ?></script><?php endif; ?>
 
 <script type="application/ld+json">
 <?= json_encode([
@@ -141,6 +167,6 @@ if (!$vehicleSchema['category']) unset($vehicleSchema['category']);
 <script>
 (function(){
   if(typeof window.bkTrack!=='function')return;
-  window.bkTrack('view_item',{currency:<?= json_encode(setting('general','currency','KES')) ?>,value:<?= json_encode((float)$car['price_per_day']) ?>,items:[{item_id:<?= json_encode((string)$car['id']) ?>,item_name:<?= json_encode((string)$car['name']) ?>,item_category:'car_rental',price:<?= json_encode((float)$car['price_per_day']) ?>,quantity:1}]});
+  window.bkTrack('view_item',{currency:<?= json_encode(setting('general','currency','KES')) ?>,value:<?= json_encode($isQuote ? 0.0 : (float)$car['price_per_day']) ?>,items:[{item_id:<?= json_encode((string)$car['id']) ?>,item_name:<?= json_encode((string)$car['name']) ?>,item_category:'car_rental',price:<?= json_encode($isQuote ? 0.0 : (float)$car['price_per_day']) ?>,quantity:1}]});
 })();
 </script>

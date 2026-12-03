@@ -40,10 +40,10 @@ final class BookingService
             $stmt = $this->db->prepare(
                 'INSERT INTO bookings (booking_ref, public_token_hash, public_token_created_at, user_id, customer_id, car_id, first_name, last_name, id_number,
                     driving_license_number, email, phone, pickup_location, dropoff_location, pickup_date,
-                    return_date, driver_option, total_days, total_price, status, notes, terms_accepted, terms_accepted_at, damage_accepted, damage_accepted_at, whatsapp_opt_in)
+                    return_date, driver_option, total_days, total_price, quote_status, status, notes, terms_accepted, terms_accepted_at, damage_accepted, damage_accepted_at, whatsapp_opt_in)
                  VALUES (:booking_ref, :public_token_hash, :public_token_created_at, :user_id, :customer_id, :car_id, :first_name, :last_name, :id_number,
                     :driving_license_number, :email, :phone, :pickup_location, :dropoff_location, :pickup_date,
-                    :return_date, :driver_option, :total_days, :total_price, :status, :notes, :terms_accepted, :terms_accepted_at, :damage_accepted, :damage_accepted_at, :whatsapp_opt_in)'
+                    :return_date, :driver_option, :total_days, :total_price, :quote_status, :status, :notes, :terms_accepted, :terms_accepted_at, :damage_accepted, :damage_accepted_at, :whatsapp_opt_in)'
             );
             $stmt->execute([
                 ':booking_ref'             => $data['booking_ref'],
@@ -65,6 +65,7 @@ final class BookingService
                 ':driver_option'           => $data['driver_option'],
                 ':total_days'              => $data['total_days'],
                 ':total_price'             => $data['total_price'],
+                ':quote_status'            => in_array($data['quote_status'] ?? 'none', ['none', 'pending', 'quoted'], true) ? ($data['quote_status'] ?? 'none') : 'none',
                 ':status'                  => 'pending',
                 ':notes'                   => $data['notes'] ?? null,
                 ':terms_accepted'          => !empty($data['terms_accepted']) ? 1 : 0,
@@ -474,6 +475,17 @@ final class BookingService
         $stmt->execute([':id' => $id]);
         $row = $stmt->fetch();
         return $row ?: null;
+    }
+
+    /** Set (or revise) the price on a quote-request booking. */
+    public function setQuote(int $id, float $totalPrice): bool
+    {
+        $stmt = $this->db->prepare(
+            "UPDATE bookings SET total_price = :price, quote_status = 'quoted'
+             WHERE id = :id AND quote_status IN ('pending','quoted') AND status IN ('pending','confirmed')"
+        );
+        $stmt->execute([':price' => round(max(0.0, $totalPrice), 2), ':id' => $id]);
+        return $stmt->rowCount() > 0;
     }
 
     public function updateStatus(int $id, string $status): bool

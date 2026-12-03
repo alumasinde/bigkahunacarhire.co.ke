@@ -89,6 +89,9 @@ final class PaymentController
         if (in_array($booking['status'], ['completed','cancelled'], true)) {
             json_response(['success' => false, 'message' => 'This booking cannot receive a new payment.'], 409);
         }
+        if (booking_quote_pending($booking)) {
+            json_response(['success' => false, 'message' => 'Your quotation is still being prepared. We will send the price before any payment is due.'], 409);
+        }
 
         $phone = trim((string)($_POST['phone'] ?? ''));
         $normalized = (new MpesaService())->normalizePhone($phone);
@@ -153,6 +156,9 @@ final class PaymentController
         }
         if (in_array($booking['status'], ['completed','cancelled'], true)) {
             json_response(['success' => false, 'message' => 'This booking cannot receive a new payment.'], 409);
+        }
+        if (booking_quote_pending($booking)) {
+            json_response(['success' => false, 'message' => 'Your quotation is still being prepared. We will send the price before any payment is due.'], 409);
         }
 
         $phone = trim((string)($_POST['phone'] ?? $booking['phone']));
@@ -306,6 +312,9 @@ final class PaymentController
             if (in_array($booking['status'], ['completed','cancelled'], true)) {
                 json_response(['success' => false, 'message' => 'This booking cannot receive a new payment.'], 409);
             }
+            if (booking_quote_pending($booking)) {
+                json_response(['success' => false, 'message' => 'Your quotation is still being prepared. We will send the price before any payment is due.'], 409);
+            }
 
             $email = trim((string)$booking['email']);
             if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
@@ -423,6 +432,10 @@ final class PaymentController
         $booking = BookingService::make()->find($bookingId);
         if (!$booking) {
             json_response(['success' => false, 'message' => 'Booking not found.'], 404);
+        }
+
+        if (booking_quote_pending($booking)) {
+            json_response(['success' => false, 'message' => 'Set the quote price on this booking first.'], 409);
         }
 
         if (!in_array($booking['status'], ['confirmed'], true)) {

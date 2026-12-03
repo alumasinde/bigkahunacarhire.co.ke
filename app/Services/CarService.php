@@ -136,11 +136,12 @@ final class CarService
             $params[':seats'] = (int) $filters['seats'];
         }
         if (!empty($filters['max_price'])) {
-            $sql .= ' AND c.price_per_day <= :max_price';
+            // Quote-only vehicles have no published rate, so they always match a budget filter.
+            $sql .= " AND (c.pricing_mode = 'quote' OR c.price_per_day <= :max_price)";
             $params[':max_price'] = (float) $filters['max_price'];
         }
 
-        $sql .= ' ORDER BY c.featured DESC, c.price_per_day ASC';
+        $sql .= " ORDER BY c.featured DESC, (c.pricing_mode = 'quote') ASC, c.price_per_day ASC";
 
         $stmt = $this->db->prepare($sql);
         $stmt->execute($params);
@@ -215,9 +216,9 @@ final class CarService
     {
         $stmt = $this->db->prepare(
             'INSERT INTO cars (category_id, name, slug, brand, model, year, transmission, fuel_type, seats, doors,
-                price_per_day, chauffeur_fee_per_day, plate_number, location, description, image_path, status, featured, meta_title, meta_description)
+                price_per_day, pricing_mode, chauffeur_fee_per_day, plate_number, location, description, image_path, status, featured, meta_title, meta_description)
              VALUES (:category_id, :name, :slug, :brand, :model, :year, :transmission, :fuel_type, :seats, :doors,
-                :price_per_day, :chauffeur_fee_per_day, :plate_number, :location, :description, :image_path, :status, :featured, :meta_title, :meta_description)'
+                :price_per_day, :pricing_mode, :chauffeur_fee_per_day, :plate_number, :location, :description, :image_path, :status, :featured, :meta_title, :meta_description)'
         );
         $stmt->execute($this->bindable($data));
         return (int) $this->db->lastInsertId();
@@ -227,7 +228,7 @@ final class CarService
     {
         $stmt = $this->db->prepare(
             'UPDATE cars SET category_id=:category_id, name=:name, slug=:slug, brand=:brand, model=:model, year=:year,
-                transmission=:transmission, fuel_type=:fuel_type, seats=:seats, doors=:doors, price_per_day=:price_per_day,
+                transmission=:transmission, fuel_type=:fuel_type, seats=:seats, doors=:doors, price_per_day=:price_per_day, pricing_mode=:pricing_mode,
                 chauffeur_fee_per_day=:chauffeur_fee_per_day,
                 plate_number=:plate_number, location=:location, description=:description, image_path=:image_path,
                 status=:status, featured=:featured, meta_title=:meta_title, meta_description=:meta_description
@@ -256,7 +257,8 @@ final class CarService
             ':fuel_type'        => $data['fuel_type'],
             ':seats'            => (int) $data['seats'],
             ':doors'            => (int) ($data['doors'] ?? 4),
-            ':price_per_day'    => (float) $data['price_per_day'],
+            ':price_per_day'    => max(0.0, (float) ($data['price_per_day'] ?? 0)),
+            ':pricing_mode'     => ($data['pricing_mode'] ?? 'fixed') === 'quote' ? 'quote' : 'fixed',
             ':chauffeur_fee_per_day' => ($data['chauffeur_fee_per_day'] ?? '') !== '' ? (float) $data['chauffeur_fee_per_day'] : null,
             ':plate_number'     => $data['plate_number'] ?? null,
             ':location'         => $data['location'] ?? 'Nairobi',

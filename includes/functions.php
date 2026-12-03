@@ -273,6 +273,24 @@ function money(float|string $amount): string
     return setting('general', 'currency', 'KES') . ' ' . number_format((float) $amount, 0);
 }
 
+/** True when a vehicle is priced on request instead of a published daily rate. */
+function car_is_quote(array $car): bool
+{
+    return ($car['pricing_mode'] ?? 'fixed') === 'quote' || (float) ($car['price_per_day'] ?? 0) <= 0;
+}
+
+/** True while a quote-request booking is still waiting for the team to set its price. */
+function booking_quote_pending(array $booking): bool
+{
+    return ($booking['quote_status'] ?? 'none') === 'pending';
+}
+
+/** Booking total for display: the amount, or a "quote pending" label. */
+function booking_total_label(array $booking): string
+{
+    return booking_quote_pending($booking) ? 'Quote pending' : money($booking['total_price'] ?? 0);
+}
+
 function label_from_key(string $key): string
 {
     return ucwords(str_replace('_', ' ', $key));

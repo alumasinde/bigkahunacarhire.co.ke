@@ -12,13 +12,15 @@
       <div class="booking-summary-grid">
         <div><small>Pickup</small><strong><?= e(date('d M Y, H:i',strtotime($booking['pickup_date']))) ?></strong><span><?= e($booking['pickup_location']) ?></span></div>
         <div><small>Return</small><strong><?= e(date('d M Y, H:i',strtotime($booking['return_date']))) ?></strong><span><?= e($booking['dropoff_location']) ?></span></div>
-        <div><small>Total</small><strong><?= money($booking['total_price']) ?></strong><span><?= (int)$booking['total_days'] ?> day(s)</span></div>
-        <div><small>Paid</small><strong><?= money($paid) ?></strong><span><?= $balance>0 ? money($balance).' balance' : 'Paid in full' ?></span></div>
+        <div><small>Total</small><strong><?= e(booking_total_label($booking)) ?></strong><span><?= (int)$booking['total_days'] ?> day(s)</span></div>
+        <div><small>Paid</small><strong><?= money($paid) ?></strong><span><?= booking_quote_pending($booking) ? 'Awaiting quote' : ($balance>0 ? money($balance).' balance' : 'Paid in full') ?></span></div>
       </div>
     </section>
     <section class="card">
       <div class="card-header"><h2>Payment</h2></div>
-      <?php if($balance>0): ?>
+      <?php if(booking_quote_pending($booking)): ?>
+        <div class="booking-quote-panel"><strong><i class="fa-solid fa-file-invoice"></i> Quotation in progress</strong><span>We will send the price for your trip shortly. Payment opens here once your quote is ready.</span></div>
+      <?php elseif($balance>0): ?>
         <p>Your current outstanding balance is <strong><?= money($balance) ?></strong>.</p>
         <?php if($paystackEnabled && $nextPayment > 0): ?>
           <small class="payment-next-step"><?= $nextPaymentPurpose === 'balance' ? 'Your deposit is covered. Pay the remaining balance to complete the rental.' : 'Pay the required deposit to secure your reservation.' ?></small>

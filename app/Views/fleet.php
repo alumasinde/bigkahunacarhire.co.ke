@@ -34,7 +34,7 @@
               <p class="bk-car-cat"><?= e($car['category_name'] ?? '') ?></p>
               <h3><?= e($car['name']) ?></h3>
               <div class="bk-car-specs"><span><i class="fa-solid fa-users"></i><?= (int) $car['seats'] ?> seats</span><span><i class="fa-solid fa-gears"></i><?= e(ucfirst($car['transmission'])) ?></span><span><i class="fa-solid fa-location-dot"></i><?= e($car['location']) ?></span></div>
-              <div class="bk-car-footer"><div class="bk-car-price"><small>From</small><strong><?= money($car['price_per_day']) ?></strong> <span>/ day</span></div><a href="<?= base_url('fleet/' . e($car['slug'])) ?>" class="btn btn-dark btn-sm">View Car</a></div>
+              <div class="bk-car-footer"><?php if (car_is_quote($car)): ?><div class="bk-car-price bk-car-price-quote"><small><?= e($w('price_quote_hint', 'Available for hire')) ?></small><strong><?= e($w('price_quote_label', 'Request a Quote')) ?></strong></div><?php else: ?><div class="bk-car-price"><small>From</small><strong><?= money($car['price_per_day']) ?></strong> <span>/ day</span></div><?php endif; ?><a href="<?= base_url('fleet/' . e($car['slug'])) ?>" class="btn btn-dark btn-sm">View Car</a></div>
             </div>
           </article>
         <?php endforeach; ?>
@@ -52,7 +52,7 @@
       'item_id' => (string) $car['id'],
       'item_name' => (string) $car['name'],
       'item_category' => 'car_rental',
-      'price' => (float) $car['price_per_day'],
+      'price' => car_is_quote($car) ? 0.0 : (float) $car['price_per_day'],
       'quantity' => 1,
   ], $cars), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?>;
   window.bkTrack('view_item_list',{item_list_id:'fleet',item_list_name:'Fleet',items:items});

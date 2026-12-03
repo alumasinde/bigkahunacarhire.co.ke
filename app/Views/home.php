@@ -140,7 +140,7 @@ $w = static fn(string $key, string $default = ''): string => setting('website', 
               <span><i class="fa-solid fa-gas-pump"></i><?= e(ucfirst($car['fuel_type'])) ?></span>
             </div>
             <div class="bk-car-footer">
-              <div class="bk-car-price"><small><?= e($w('price_from_label')) ?></small><strong><?= money($car['price_per_day']) ?></strong> <span><?= e($w('price_day_label')) ?></span></div>
+              <?php if (car_is_quote($car)): ?><div class="bk-car-price bk-car-price-quote"><small><?= e($w('price_quote_hint', 'Available for hire')) ?></small><strong><?= e($w('price_quote_label', 'Request a Quote')) ?></strong></div><?php else: ?><div class="bk-car-price"><small><?= e($w('price_from_label')) ?></small><strong><?= money($car['price_per_day']) ?></strong> <span><?= e($w('price_day_label')) ?></span></div><?php endif; ?>
               <a href="<?= base_url('fleet/' . e($car['slug'])) ?>" class="btn btn-dark btn-sm"><?= e($w('featured_view_label')) ?></a>
             </div>
           </div>
@@ -272,7 +272,7 @@ $w = static fn(string $key, string $default = ''): string => setting('website', 
       'item_id' => (string) $car['id'],
       'item_name' => (string) $car['name'],
       'item_category' => 'car_rental',
-      'price' => (float) $car['price_per_day'],
+      'price' => car_is_quote($car) ? 0.0 : (float) $car['price_per_day'],
       'quantity' => 1,
   ], $featuredCars), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?>;
   window.bkTrack('view_item_list',{item_list_id:'featured_fleet',item_list_name:'Featured fleet',items:items});

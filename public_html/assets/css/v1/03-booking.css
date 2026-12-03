@@ -22,3 +22,5 @@
 .booking-car-availability{color:#5F6C6E}
 .booking-car-option.is-availability-checked .booking-car-availability{color:#2f735a}
 .booking-car-option.is-unavailable .booking-car-availability{color:#9b5144}
+.booking-car-price-quote b{font-size:.84rem}.summary-quote-note{display:block;margin:.2rem 0 .7rem;padding:.65rem .75rem;border-radius:10px;background:#fff9ee;border:1px solid rgba(221,145,38,.26);color:#5f481b;font-size:.72rem;line-height:1.5}.booking-quote-panel{margin:1rem 0 0;padding:1rem;border-radius:12px;background:#fff9ee;border:1px solid rgba(221,145,38,.26);color:#5f481b;text-align:left}.booking-quote-panel strong{display:block;margin-bottom:.25rem}
+.booking-summary-card [hidden]{display:none!important}

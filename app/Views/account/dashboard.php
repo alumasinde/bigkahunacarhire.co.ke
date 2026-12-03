@@ -49,7 +49,7 @@
                 <span><i class="fa-solid fa-calendar-day"></i> <?= e(date('d M Y', strtotime($b['return_date']))) ?></span>
               </div>
               <div class="car-card-footer">
-                <div class="car-price"><small>Total</small><?= money($b['total_price']) ?></div>
+                <div class="car-price"><small>Total</small><?= e(booking_total_label($b)) ?></div>
                 <a href="<?= base_url('account/bookings/' . (int) $b['id']) ?>" class="btn btn-dark btn-sm">View Booking</a>
               </div>
             </div>

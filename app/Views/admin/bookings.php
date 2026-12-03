@@ -58,7 +58,7 @@
             <td><strong><?= e($b['full_name']) ?></strong><br><small><?= e($b['phone']) ?></small></td>
             <td><strong><?= e($b['car_name']) ?></strong><br><small><?= e($b['plate_number'] ?: 'Plate not set') ?></small></td>
             <td><strong><?= e(date('d M Y H:i',strtotime($b['pickup_date']))) ?></strong><br><small>to <?= e(date('d M Y H:i',strtotime($b['return_date']))) ?></small></td>
-            <td><strong><?= money($b['total_price']) ?></strong><br><small><?= (int)$b['total_days'] ?> day(s)</small></td>
+            <td><strong><?= booking_quote_pending($b) ? '<span class="badge badge-pending">Quote pending</span>' : money($b['total_price']) ?></strong><br><small><?= (int)$b['total_days'] ?> day(s)</small></td>
             <td>
               <?php if($payment): ?>
                 <?php

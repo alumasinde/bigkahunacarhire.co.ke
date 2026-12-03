@@ -200,6 +200,18 @@ final class AdminController
         $carService = CarService::make();
         $id = !empty($_POST['id']) ? (int) $_POST['id'] : null;
 
+        if (($_POST['pricing_mode'] ?? 'fixed') !== 'quote' && (float) ($_POST['price_per_day'] ?? 0) <= 0) {
+            flash('error', 'Enter a daily price, or set Pricing to "Request a Quote".');
+            redirect($id ? 'admin/cars/' . $id . '/edit' : 'admin/cars/new');
+        }
+
+        // 'booked' (on hire) is owned by the handover checkout/return flow;
+        // it can be kept on save but never chosen by hand.
+        $currentStatus = $id ? ($carService->find($id)['status'] ?? null) : null;
+        if (($_POST['status'] ?? '') === 'booked' && $currentStatus !== 'booked') {
+            $_POST['status'] = 'available';
+        }
+
         $imagePath = $_POST['existing_image'] ?? null;
         if (!empty($_FILES['image']['name'])) {
             $imagePath = $this->handleUpload($_FILES['image']);
@@ -1077,6 +1089,53 @@ final class AdminController
         ]);
     }
 
+    public function setBookingQuote(int $id): void
+    {
+        Auth::requirePermission('bookings.manage');
+        if (!verify_csrf()) {
+            flash('error', 'Session expired.');
+            redirect('admin/bookings/' . $id);
+        }
+
+        $service = BookingService::make();
+        $booking = $service->find($id);
+        if (!$booking) {
+            flash('error', 'Booking not found.');
+            redirect('admin/bookings');
+        }
+
+        $amount = round((float) ($_POST['quote_total'] ?? 0), 2);
+        if ($amount <= 0) {
+            flash('error', 'Enter the total quoted price for this booking.');
+            redirect('admin/bookings/' . $id);
+        }
+        if ((float) PaymentService::make()->completedTotalForBooking($id) > $amount) {
+            flash('error', 'The quote cannot be lower than what the customer has already paid.');
+            redirect('admin/bookings/' . $id);
+        }
+
+        if (!$service->setQuote($id, $amount)) {
+            flash('error', 'This booking is not a quote request, or it can no longer be re-priced.');
+            redirect('admin/bookings/' . $id);
+        }
+
+        AuditService::make()->log('booking.quoted', 'Quote price set on booking.', $id, 'booking', $id, [
+            'booking_ref' => $booking['booking_ref'],
+            'previous_total' => (float) $booking['total_price'],
+            'quote_total' => $amount,
+        ]);
+
+        if (!empty($_POST['notify_customer'])) {
+            $updated = $service->find($id);
+            if ($updated) {
+                NotificationService::make()->notifyQuoteReady($updated);
+            }
+        }
+
+        flash('success', 'Quote of ' . money($amount) . ' saved. The customer can now pay the deposit.');
+        redirect('admin/bookings/' . $id);
+    }
+
     public function updateBookingStatus(int $id): void
     {
         Auth::requirePermission('bookings.manage');
@@ -1101,6 +1160,13 @@ final class AdminController
             'completed'=>[],
             'cancelled'=>[],
         ];
+
+        if($newStatus==='confirmed' && booking_quote_pending($booking)){
+            $message = 'Set the quote price on this booking before confirming it.';
+            if (wants_json()) json_out(['ok'=>false,'message'=>$message], 422);
+            flash('error',$message);
+            redirect('admin/bookings/'.$id);
+        }
 
         if(!in_array($newStatus,$allowed[$booking['status']]??[],true)){
             $message = 'That status transition is not allowed. Use the rental handover screen for vehicle checkout and return.';

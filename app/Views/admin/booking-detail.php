@@ -20,10 +20,32 @@
 </div>
 <div class="stat-grid" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr));">
   <div class="stat-card"><i class="fa-solid fa-hashtag"></i><strong><?= e($booking['booking_ref']) ?></strong><span>Reference</span></div>
-  <div class="stat-card"><i class="fa-solid fa-money-bill-wave"></i><strong data-role="total-price-stat"><?= money($booking['total_price']) ?></strong><span><?= (int) $booking['total_days'] ?> day(s)</span></div>
+  <div class="stat-card"><i class="fa-solid fa-money-bill-wave"></i><strong data-role="total-price-stat"><?= e(booking_total_label($booking)) ?></strong><span><?= (int) $booking['total_days'] ?> day(s)</span></div>
   <div class="stat-card"><i class="fa-solid fa-circle-check"></i><strong data-role="status-stat"><?= e(ucfirst($booking['status'])) ?></strong><span>Status</span></div>
   <div class="stat-card"><i class="fa-solid fa-credit-card"></i><strong data-role="payment-stat"><?= $payment ? e(ucfirst($payment['status'])) : 'None' ?></strong><span>Payment</span></div>
 </div>
+
+<?php if (in_array($booking['quote_status'] ?? 'none', ['pending', 'quoted'], true) && in_array($booking['status'], ['pending', 'confirmed'], true) && Auth::can('bookings.manage')): ?>
+<div class="card" id="booking-quote">
+  <div class="card-header"><h2><i class="fa-solid fa-file-invoice"></i> <?= booking_quote_pending($booking) ? 'Quote requested — set the price' : 'Quoted price' ?></h2></div>
+  <p style="color:var(--color-text-faint);margin-top:0;">
+    <?= booking_quote_pending($booking)
+        ? 'This vehicle is priced on request. Enter the total for this trip (' . (int) $booking['total_days'] . ' day(s), ' . e($booking['driver_option'] === 'with_driver' ? 'with chauffeur' : 'self-drive') . '). The customer cannot pay and the booking cannot be confirmed until a quote is set.'
+        : 'Current quote: <strong>' . money($booking['total_price']) . '</strong>. You can revise it while the booking is pending or confirmed.' ?>
+  </p>
+  <form action="<?= base_url('admin/bookings/' . (int) $booking['id'] . '/quote') ?>" method="post" class="form-row" style="align-items:end;">
+    <?= csrf_field() ?>
+    <div class="form-group">
+      <label for="quote_total">Total quoted price (<?= e(setting('general', 'currency', 'KES')) ?>)</label>
+      <input type="number" id="quote_total" name="quote_total" min="1" step="0.01" required value="<?= booking_quote_pending($booking) ? '' : e((string) $booking['total_price']) ?>">
+    </div>
+    <div class="form-group">
+      <label><input type="checkbox" name="notify_customer" value="1" checked style="width:auto;"> Send the quote to the customer (email/SMS)</label>
+      <button type="submit" class="btn btn-primary"><i class="fa-solid fa-floppy-disk"></i> Save quote</button>
+    </div>
+  </form>
+</div>
+<?php endif; ?>
 
 <div class="card">
   <div class="card-header"><h2>Customer Details</h2></div>

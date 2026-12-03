@@ -68,15 +68,16 @@ if ($errors) {
                 <?php foreach ($cars as $car):
                   $fee = (float)$carServiceForFees->effectiveChauffeurFee($car);
                   $isSelected = (int)$car['id'] === $selectedCarId;
+                  $carIsQuote = car_is_quote($car);
                 ?>
-                  <button type="button" class="booking-car-option<?= $isSelected ? ' is-selected' : '' ?>" data-car-id="<?= (int)$car['id'] ?>" data-price="<?= e((string)$car['price_per_day']) ?>" data-chauffeur-fee="<?= e((string)$fee) ?>" data-name="<?= e($car['name']) ?>" data-location="<?= e($car['location']) ?>" data-fleet-status="<?= e((string)$car['status']) ?>" aria-pressed="<?= $isSelected ? 'true' : 'false' ?>">
+                  <button type="button" class="booking-car-option<?= $isSelected ? ' is-selected' : '' ?>" data-car-id="<?= (int)$car['id'] ?>" data-price="<?= e($carIsQuote ? '0' : (string)$car['price_per_day']) ?>" data-pricing="<?= $carIsQuote ? 'quote' : 'fixed' ?>" data-chauffeur-fee="<?= e((string)$fee) ?>" data-name="<?= e($car['name']) ?>" data-location="<?= e($car['location']) ?>" data-fleet-status="<?= e((string)$car['status']) ?>" aria-pressed="<?= $isSelected ? 'true' : 'false' ?>">
                     <span class="booking-car-image">
                       <?php if (!empty($car['image_path'])): ?><?= car_image_picture($car['image_path'], $car['name'], ['sizes' => '108px', 'width' => 480, 'height' => 360]) ?><?php else: ?><i class="fa-solid fa-car"></i><?php endif; ?>
                     </span>
                     <span class="booking-car-content">
                       <strong><?= e($car['name']) ?></strong>
                       <span class="booking-car-specs"><span><i class="fa-solid fa-users"></i><?= (int)$car['seats'] ?></span><span><i class="fa-solid fa-gears"></i><?= e(ucfirst($car['transmission'])) ?></span></span>
-                      <span class="booking-car-price"><b><?= money($car['price_per_day']) ?></b> / day</span>
+                      <?php if ($carIsQuote): ?><span class="booking-car-price booking-car-price-quote"><b><?= e($w('price_quote_label', 'Request a Quote')) ?></b></span><?php else: ?><span class="booking-car-price"><b><?= money($car['price_per_day']) ?></b> / day</span><?php endif; ?>
                       <span class="booking-car-availability" data-availability-label>Choose dates to check availability</span>
                     </span>
                     <span class="booking-car-check"><i class="fa-solid fa-check"></i></span>
@@ -166,7 +167,8 @@ if ($errors) {
               <div class="summary-line"><span>Rate</span><strong id="summary-car-rate">—</strong></div>
               <div class="summary-line" id="summary-driver-row" hidden><span>Chauffeur</span><strong id="summary-driver-fee">—</strong></div>
               <div class="summary-total"><span>Estimated total</span><strong id="summary-total">—</strong></div>
-              <div class="summary-deposit"><span>Estimated deposit</span><strong id="summary-deposit">—</strong></div>
+              <div class="summary-deposit" id="summary-deposit-row"><span>Estimated deposit</span><strong id="summary-deposit">—</strong></div>
+              <small class="summary-quote-note" id="summary-quote-note" hidden><?= e($w('booking_quote_summary_note', 'This vehicle is priced on request. We will send your quotation before any payment is due.')) ?></small>
               <small class="summary-note">Availability and final price are confirmed by our team before payment.</small>
             </div>
           </div>
@@ -192,6 +194,8 @@ if ($errors) {
   var depositPct=<?= json_encode($depositPct) ?>;
   var availabilityUrl=<?= json_encode(base_url('book/availability')) ?>;
   var availabilityRequest=null,availabilityTimer=null;
+  var quoteTotalLabel='Quote to follow';
+  var isQuoteCar=function(car){return !!car&&car.dataset.pricing==='quote';};
   var money=function(n){return currency+' '+Math.round(Number(n)||0).toLocaleString('en-KE');};
   var el=function(id){return document.getElementById(id);};
   var selectedCar=function(){return cars.find(function(c){return c.dataset.carId===String(carInput.value);})||null;};
@@ -323,13 +327,24 @@ if ($errors) {
     el('summary-pickup-date').textContent=shortDateTime(el('pickup_date').value);
     el('summary-return-date').textContent=shortDateTime(el('return_date').value);
     el('summary-days').textContent=d?d+' day'+(d===1?'':'s'):'Choose dates';
-    el('summary-car-rate').textContent=money(price)+'/day';
+    var quote=isQuoteCar(car);
+    el('summary-quote-note').hidden=!quote;
+    el('summary-deposit-row').hidden=quote;
     el('summary-driver-row').hidden=!withDriver;
+    var note=el('chauffeur-fee-note');
+    if(quote){
+      el('summary-car-rate').textContent='On request';
+      el('summary-driver-fee').textContent='Included in quote';
+      el('summary-total').textContent=quoteTotalLabel;
+      el('summary-deposit').textContent='—';
+      if(note)note.textContent='';
+      return;
+    }
+    el('summary-car-rate').textContent=money(price)+'/day';
     el('summary-driver-fee').textContent=money(fee)+'/day';
     var total=d?d*(price+(withDriver?fee:0)):0;
     el('summary-total').textContent=d?money(total):'—';
     el('summary-deposit').textContent=d?money(total*depositPct/100):'—';
-    var note=el('chauffeur-fee-note');
     if(note)note.textContent=withDriver&&fee>0?'Chauffeur: +'+money(fee)+'/day':'';
   }
   function updateReview(){
@@ -342,7 +357,7 @@ if ($errors) {
       '<div><span>Pickup</span><strong>'+safe(el('pickup_location').value)+'</strong><small>'+safe(shortDateTime(pickup))+'</small></div>'+
       '<div><span>Return</span><strong>'+safe(el('dropoff_location').value)+'</strong><small>'+safe(shortDateTime(ret))+'</small></div>'+
       '<div><span>Rental days</span><strong>'+ (d||'—')+'</strong></div>'+
-      '<div><span>Estimated total</span><strong>'+safe(total)+'</strong></div>'+
+      '<div><span>'+(isQuoteCar(car)?'Price':'Estimated total')+'</span><strong>'+safe(isQuoteCar(car)?quoteTotalLabel:total)+'</strong></div>'+
       '<div><span>Customer</span><strong>'+safe((el('first_name').value+' '+el('last_name').value).trim())+'</strong></div>'+
       '<div><span>WhatsApp / phone</span><strong>'+safe(el('phone').value)+'</strong></div></div>';
   }

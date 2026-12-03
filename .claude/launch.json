@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "php-dev",
+      "runtimeExecutable": "php",
+      "runtimeArgs": ["-S", "0.0.0.0:8000", "-t", "public_html", "public_html/index.php"],
+      "port": 8000
+    }
+  ]
+}

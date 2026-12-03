@@ -66,12 +66,14 @@
           ?>
           <div class="payment-due-box">
             <span>Booking total</span>
-            <strong><?= money($booking['total_price']) ?></strong>
+            <strong><?= e(booking_total_label($booking)) ?></strong>
             <div><span>Paid</span><b><?= money($accountPaid) ?></b></div>
             <div><span>Balance</span><b><?= money($accountBalance) ?></b></div>
           </div>
 
-          <?php if($accountBalance <= 0): ?>
+          <?php if(booking_quote_pending($booking)): ?>
+            <div class="booking-quote-panel"><strong><i class="fa-solid fa-file-invoice"></i> Quotation in progress</strong><span>We will send the price for your trip shortly. Payment opens here once your quote is ready.</span></div>
+          <?php elseif($accountBalance <= 0): ?>
             <div class="payment-result payment-result-success">
               <span class="payment-result-icon"><i class="fa-solid fa-circle-check"></i></span>
               <div><strong>Payment complete</strong><span>Your full booking amount has been received.</span></div>

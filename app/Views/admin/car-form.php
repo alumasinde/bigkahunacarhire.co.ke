@@ -40,11 +40,30 @@
         <label for="year">Year</label>
         <input type="number" id="year" name="year" min="1990" max="2030" value="<?= e((string) ($car['year'] ?? '')) ?>">
       </div>
+      <?php $pricingMode = ($car['pricing_mode'] ?? 'fixed') === 'quote' ? 'quote' : 'fixed'; ?>
       <div class="form-group">
-        <label for="price_per_day">Price / Day (KES)</label>
-        <input type="number" id="price_per_day" name="price_per_day" step="0.01" value="<?= e((string) ($car['price_per_day'] ?? '')) ?>" required>
+        <label for="pricing_mode">Pricing</label>
+        <select id="pricing_mode" name="pricing_mode">
+          <option value="fixed" <?= $pricingMode === 'fixed' ? 'selected' : '' ?>>Fixed daily price (shown on the website)</option>
+          <option value="quote" <?= $pricingMode === 'quote' ? 'selected' : '' ?>>Request a Quote (price hidden)</option>
+        </select>
+        <small style="color:var(--color-text-faint);">With "Request a Quote", customers send their trip details and you set the price on the booking before they pay.</small>
       </div>
     </div>
+
+    <div class="form-row">
+      <div class="form-group" id="price-per-day-group">
+        <label for="price_per_day">Price / Day (KES) <span id="price-optional" style="font-weight:400;color:var(--color-text-faint);"<?= $pricingMode === 'quote' ? '' : ' hidden' ?>>— optional, internal guide only</span></label>
+        <input type="number" id="price_per_day" name="price_per_day" step="0.01" min="0" value="<?= e((string) ($car['price_per_day'] ?? '')) ?>" <?= $pricingMode === 'fixed' ? 'required' : '' ?>>
+      </div>
+    </div>
+    <script>
+    (function(){
+      var mode=document.getElementById('pricing_mode'),price=document.getElementById('price_per_day'),hint=document.getElementById('price-optional');
+      if(!mode||!price)return;
+      mode.addEventListener('change',function(){var quote=mode.value==='quote';price.required=!quote;if(hint)hint.hidden=!quote;});
+    })();
+    </script>
 
     <div class="form-row">
       <div class="form-group">
@@ -97,10 +116,14 @@
     <div class="form-group">
       <label for="status">Status</label>
       <select id="status" name="status">
-        <?php foreach (['available','booked','maintenance','retired'] as $st): ?>
+        <?php if (($car['status'] ?? '') === 'booked'): ?>
+          <option value="booked" selected>On hire (set by handover)</option>
+        <?php endif; ?>
+        <?php foreach (['available','maintenance','retired'] as $st): ?>
           <option value="<?= $st ?>" <?= ($car['status'] ?? '') === $st ? 'selected' : '' ?>><?= ucfirst($st) ?></option>
         <?php endforeach; ?>
       </select>
+      <small style="color:var(--color-text-faint);">"On hire" is set automatically when you check a car out on the Handover screen, and cleared when you record its return. Customers can still book an on-hire car for other dates.</small>
     </div>
 
     <div class="form-group">

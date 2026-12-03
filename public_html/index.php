@@ -120,6 +120,7 @@ $routes = [
     'GET /admin/payments/{id}/receipt' => ['AdminController', 'paymentReceipt'],
     'POST /admin/bookings/{id}/status' => ['AdminController', 'updateBookingStatus'],
     'POST /admin/bookings/{id}/extend' => ['AdminController', 'extendBooking'],
+    'POST /admin/bookings/{id}/quote' => ['AdminController', 'setBookingQuote'],
     'GET /admin/bookings/{id}/extend-check' => ['AdminController', 'extendCheck'],
     'POST /admin/payments/{id}/verify-manual' => ['AdminController', 'verifyManualPayment'],
     'POST /admin/payments/{id}/reject-manual' => ['AdminController', 'rejectManualPayment'],
