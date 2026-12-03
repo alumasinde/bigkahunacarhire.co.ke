@@ -44,6 +44,37 @@
   </form>
 </div>
 
+<div class="card" id="analytics-settings">
+  <div class="card-header"><h2><i class="fa-brands fa-google"></i> Google Analytics</h2></div>
+  <p style="color:var(--color-text-faint);font-size:0.85rem;margin-bottom:16px;">Paste the Measurement ID from Google Analytics → Admin → Data streams → your web stream (it starts with <code>G-</code>). When consent is required, Google's script does not load until a visitor accepts the cookie banner.</p>
+  <form action="<?= base_url('admin/settings/save') ?>" method="post">
+    <?= csrf_field() ?>
+    <input type="hidden" name="group" value="analytics">
+    <div class="form-row">
+      <div class="form-group">
+        <label for="analytics_enabled">Analytics</label>
+        <select id="analytics_enabled" name="settings[analytics_enabled]">
+          <option value="0" <?= setting('analytics', 'analytics_enabled', '0') !== '1' ? 'selected' : '' ?>>Disabled</option>
+          <option value="1" <?= setting('analytics', 'analytics_enabled', '0') === '1' ? 'selected' : '' ?>>Enabled</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="ga4_measurement_id">Measurement ID</label>
+        <input type="text" id="ga4_measurement_id" name="settings[ga4_measurement_id]" value="<?= e(setting('analytics', 'ga4_measurement_id')) ?>" placeholder="G-XXXXXXXXXX" maxlength="24" autocomplete="off">
+      </div>
+      <div class="form-group">
+        <label for="analytics_consent_required">Consent before Google Analytics loads</label>
+        <select id="analytics_consent_required" name="settings[analytics_consent_required]">
+          <option value="1" <?= setting('analytics', 'analytics_consent_required', '1') !== '0' ? 'selected' : '' ?>>Required (show cookie banner)</option>
+          <option value="0" <?= setting('analytics', 'analytics_consent_required', '1') === '0' ? 'selected' : '' ?>>Not required</option>
+        </select>
+      </div>
+    </div>
+    <p style="color:var(--color-text-faint);font-size:0.8rem;">Events sent: page views, <code>view_item_list</code>, <code>select_item</code>, <code>view_item</code>, <code>begin_checkout</code>, <code>generate_lead</code> (booking or contact form), <code>booking_submitted</code>, <code>purchase</code> (fully paid), <code>whatsapp_click</code>, <code>contact_click</code> (phone/email) and <code>cta_click</code>.</p>
+    <button type="submit" class="btn btn-primary"><i class="fa-solid fa-floppy-disk"></i> Save Analytics Settings</button>
+  </form>
+</div>
+
 <div class="card">
   <div class="card-header"><h2>SEO Settings</h2></div>
   <p style="color:var(--color-text-faint);font-size:0.85rem;margin-bottom:16px;">Controls page titles, meta descriptions and other SEO metadata across the site. Per-page fields (e.g. <code>home_title</code>) override the site-wide defaults.</p>
@@ -51,7 +82,7 @@
     <?= csrf_field() ?>
     <input type="hidden" name="group" value="seo">
     <div class="form-row">
-      <?php foreach ($seoItems as $item): ?>
+      <?php foreach ($seoItems as $item): if ($item['setting_key'] === 'google_analytics_id') continue; // moved to the Google Analytics card ?>
         <div class="form-group">
           <label for="seo-<?= e($item['setting_key']) ?>"><?= e(label_from_key($item['setting_key'])) ?></label>
           <?php if (str_contains($item['setting_key'], 'description')): ?>
@@ -97,6 +128,7 @@
       <div class="form-group"><label>Return reminder template</label><input type="text" name="settings[whatsapp_template_return_reminder]" value="<?= e(setting('notifications','whatsapp_template_return_reminder','return_reminder')) ?>"></div>
       <div class="form-group"><label>Rental completed template</label><input type="text" name="settings[whatsapp_template_rental_completed]" value="<?= e(setting('notifications','whatsapp_template_rental_completed','rental_completed')) ?>"></div>
       <div class="form-group"><label>Review request template</label><input type="text" name="settings[whatsapp_template_review_request]" value="<?= e(setting('notifications','whatsapp_template_review_request','review_request')) ?>"></div>
+      <div class="form-group"><label>Quote ready template</label><input type="text" name="settings[whatsapp_template_quote_ready]" value="<?= e(setting('notifications','whatsapp_template_quote_ready','quote_ready')) ?>"></div>
       <div class="form-group"><label>Admin new booking template</label><input type="text" name="settings[whatsapp_template_admin_new_booking]" value="<?= e(setting('notifications','whatsapp_template_admin_new_booking','admin_new_booking')) ?>"></div>
       <div class="form-group"><label>Admin payment due template</label><input type="text" name="settings[whatsapp_template_admin_payment_due]" value="<?= e(setting('notifications','whatsapp_template_admin_payment_due','admin_payment_due')) ?>"></div>
       <div class="form-group"><label>Admin payment template</label><input type="text" name="settings[whatsapp_template_admin_payment_received]" value="<?= e(setting('notifications','whatsapp_template_admin_payment_received','admin_payment_received')) ?>"></div>

@@ -1494,6 +1494,22 @@ final class AdminController
         $values = $_POST['settings'] ?? [];
         unset($values['csrf_token']);
 
+        if ($group === 'analytics') {
+            $values = [
+                'analytics_enabled'          => ($values['analytics_enabled'] ?? '0') === '1' ? '1' : '0',
+                'ga4_measurement_id'         => strtoupper(trim((string) ($values['ga4_measurement_id'] ?? ''))),
+                'analytics_consent_required' => ($values['analytics_consent_required'] ?? '1') === '0' ? '0' : '1',
+            ];
+            if ($values['ga4_measurement_id'] !== '' && !preg_match('/^G-[A-Z0-9]{4,20}$/', $values['ga4_measurement_id'])) {
+                flash('error', 'That does not look like a GA4 Measurement ID. It should look like G-XXXXXXXXXX.');
+                redirect('admin/settings#analytics-settings');
+            }
+            if ($values['analytics_enabled'] === '1' && $values['ga4_measurement_id'] === '') {
+                flash('error', 'Add your Measurement ID before enabling Google Analytics.');
+                redirect('admin/settings#analytics-settings');
+            }
+        }
+
         SettingsService::make()->saveGroup($group, $values);
         flash('success', ucfirst($group) . ' settings updated.');
         redirect('admin/settings');

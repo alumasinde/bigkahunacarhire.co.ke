@@ -291,6 +291,27 @@ function booking_total_label(array $booking): string
     return booking_quote_pending($booking) ? 'Quote pending' : money($booking['total_price'] ?? 0);
 }
 
+/**
+ * Public Google Analytics settings, or null when analytics is off or the
+ * Measurement ID is missing/invalid. Read by the public layout.
+ *
+ * @return array{measurementId:string,consentRequired:bool}|null
+ */
+function analytics_config(): ?array
+{
+    if (setting('analytics', 'analytics_enabled', '0') !== '1') {
+        return null;
+    }
+    $id = strtoupper(trim(setting('analytics', 'ga4_measurement_id')));
+    if (!preg_match('/^G-[A-Z0-9]{4,20}$/', $id)) {
+        return null;
+    }
+    return [
+        'measurementId'   => $id,
+        'consentRequired' => setting('analytics', 'analytics_consent_required', '1') !== '0',
+    ];
+}
+
 function label_from_key(string $key): string
 {
     return ucwords(str_replace('_', ' ', $key));

@@ -242,9 +242,21 @@
 <script>
 (function(){
   if(typeof window.bkTrack!=='function')return;
+  // Report each booking once per browser session, not on every page reload.
+  // Only remembered once actually sent, so accepting analytics later and reloading still reports it.
+  var once=function(key,send){try{if(sessionStorage.getItem(key))return;}catch(e){}if(send()){try{sessionStorage.setItem(key,'1');}catch(e){}}};
+  var ref=<?= json_encode((string)$booking['booking_ref']) ?>;
   var items=[{item_id:<?= json_encode((string)$booking['car_id']) ?>,item_name:<?= json_encode((string)$booking['car_name']) ?>,item_category:'car_rental',price:<?= json_encode((float)$booking['total_price']) ?>,quantity:1}];
-  bkTrack('booking_submitted',{currency:<?= json_encode(setting('general','currency','KES')) ?>,value:<?= json_encode((float)$booking['total_price']) ?>,transaction_id:<?= json_encode((string)$booking['booking_ref']) ?>,items:items});
-  <?php if ($balance <= 0 && !booking_quote_pending($booking)): ?>bkTrack('purchase',{currency:<?= json_encode(setting('general','currency','KES')) ?>,value:<?= json_encode((float)$paidAmount) ?>,transaction_id:<?= json_encode((string)$booking['booking_ref']) ?>,items:items});<?php endif; ?>
+  var currency=<?= json_encode(setting('general','currency','KES')) ?>;
+  var total=<?= json_encode((float)$booking['total_price']) ?>;
+  once('bk_lead_'+ref,function(){
+    if(!bkTrack('generate_lead',{form:'booking',quote_request:<?= booking_quote_pending($booking) ? 'true' : 'false' ?>,currency:currency,value:total}))return false;
+    bkTrack('booking_submitted',{currency:currency,value:total,transaction_id:ref,items:items});
+    return true;
+  });
+  <?php if ($balance <= 0 && !booking_quote_pending($booking)): ?>
+  once('bk_purchase_'+ref,function(){return bkTrack('purchase',{currency:currency,value:<?= json_encode((float)$paidAmount) ?>,transaction_id:ref,items:items});});
+  <?php endif; ?>
 })();
 </script>
 <?php endif; ?>

@@ -56,25 +56,13 @@ $ogSize = is_file($ogFile) ? getimagesize($ogFile) : false;
 
 <?= style_links() ?>
 
-<?php $gaId = setting('seo', 'google_analytics_id'); if ($gaId): ?>
-<script>
-  window.dataLayer = window.dataLayer || [];
-  function gtag(){dataLayer.push(arguments);}
-  gtag('consent', 'default', {
-    ad_storage: 'denied',
-    ad_user_data: 'denied',
-    ad_personalization: 'denied',
-    analytics_storage: 'denied'
-  });
-  try {
-    if (localStorage.getItem('bk_consent') === 'granted') {
-      gtag('consent', 'update', { analytics_storage: 'granted' });
-    }
-  } catch (e) {}
-  gtag('js', new Date());
-  gtag('config', '<?= e($gaId) ?>', { anonymize_ip: true });
-</script>
-<script async src="https://www.googletagmanager.com/gtag/js?id=<?= e($gaId) ?>"></script>
+<?php
+// Google Analytics 4. Only the settings are printed here: assets/js/analytics.js
+// loads Google's script, and (when consent is required) only after the visitor
+// accepts the cookie banner. Configure in Admin -> Settings -> Google Analytics.
+$gaConfig = analytics_config();
+if ($gaConfig): ?>
+<script>window.bkAnalytics=<?= json_encode($gaConfig, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;</script>
 <?php endif; ?>
 
 <!-- Local business structured data -->

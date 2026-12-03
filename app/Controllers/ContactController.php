@@ -33,6 +33,6 @@ final class ContactController
         ]);
 
         flash('success', 'Thanks for reaching out! We will get back to you shortly.');
-        redirect('contact');
+        redirect('contact?sent=1');
     }
 }

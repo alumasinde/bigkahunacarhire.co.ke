@@ -47,41 +47,22 @@
     </div>
     <div class="footer-bottom">
       &copy; <?= date('Y') ?> <?= e(setting('general', 'site_name')) ?>. All rights reserved. <?= e($w('footer_credit', '')) ?>
+      <?php if ($gaFooter = analytics_config()): if ($gaFooter['consentRequired']): ?> · <a href="#cookie-settings" data-consent-settings>Cookie settings</a><?php endif; endif; ?>
     </div>
   </div>
 </footer>
 
-<?php if (setting('seo', 'google_analytics_id')): ?>
+<?php $gaFooter = analytics_config(); ?>
+<?php if ($gaFooter && $gaFooter['consentRequired']): ?>
 <div class="consent-bar" id="consent-bar" role="dialog" aria-label="Analytics consent" hidden>
-  <p>We use analytics cookies to understand how visitors use this site. You can accept or decline.</p>
+  <p>We'd like to use Google Analytics to see which pages and cars visitors find useful. Nothing loads unless you accept. <a href="<?= base_url('privacy') ?>">Privacy policy</a></p>
   <div class="consent-actions">
     <button type="button" class="btn btn-outline btn-sm" data-consent="denied">Decline</button>
-    <button type="button" class="btn btn-primary btn-sm" data-consent="granted">Accept</button>
+    <button type="button" class="btn btn-primary btn-sm" data-consent="granted">Accept analytics</button>
   </div>
 </div>
 <?php endif; ?>
 <script src="<?= asset('js/main.js') ?>"></script>
-<script>
-(function(){
-  window.bkTrack=function(name,params){if(typeof gtag==='function')gtag('event',name,params||{});};
-  var bar=document.getElementById('consent-bar');
-  var choice=null;
-  try{choice=localStorage.getItem('bk_consent');}catch(e){}
-  if(bar&&!choice){bar.hidden=false;}
-  if(bar){bar.addEventListener('click',function(e){
-    var btn=e.target.closest('[data-consent]');if(!btn)return;
-    var v=btn.getAttribute('data-consent');
-    try{localStorage.setItem('bk_consent',v);}catch(e){}
-    bar.hidden=true;
-    if(typeof gtag==='function')gtag('consent','update',{analytics_storage:v==='granted'?'granted':'denied'});
-  });}
-  document.addEventListener('click',function(e){
-    var a=e.target.closest('a');if(!a)return;
-    var href=a.getAttribute('href')||'';
-    if(href.indexOf('tel:')===0){window.bkTrack('contact_click',{method:'phone'});}
-    else if(href.indexOf('https://wa.me/')===0){window.bkTrack('contact_click',{method:'whatsapp'});}
-  },true);
-})();
-</script>
+<script src="<?= asset('js/analytics.js') ?>"></script>
 </body>
 </html>

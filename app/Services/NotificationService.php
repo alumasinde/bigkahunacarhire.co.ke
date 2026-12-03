@@ -69,6 +69,11 @@ final class NotificationService
             . money($booking['total_price']) . ". Open your booking link to pay the deposit.";
 
         $this->sendBoth($booking['email'] ?? null, $booking['phone'] ?? null, $subject, $html, $sms, (int)$booking['id'], 'quote_ready');
+
+        // Keyed by amount: a revised quote is sent again, the same quote is not sent twice.
+        $this->sendCustomerWhatsAppTemplate($booking, 'quote_ready', [
+            $booking['first_name'], $booking['booking_ref'], $booking['car_name'], money($booking['total_price']),
+        ], 'quote_ready_' . (int) round((float) $booking['total_price']));
     }
 
     public function notifyPaymentReceived(array $booking, array $payment): void
@@ -336,8 +341,9 @@ final class NotificationService
         }
     }
 
-    private function sendCustomerWhatsAppTemplate(array $booking, string $eventKey, array $parameters): void
+    private function sendCustomerWhatsAppTemplate(array $booking, string $eventKey, array $parameters, ?string $claimKey = null): void
     {
+        $claimKey ??= $eventKey;
         if (empty($booking['whatsapp_opt_in']) || setting('notifications', 'whatsapp_enabled', '0') !== '1' || setting('notifications', 'whatsapp_customer_enabled', '0') !== '1') {
             return;
         }
@@ -352,13 +358,14 @@ final class NotificationService
             'return_reminder' => 'whatsapp_template_return_reminder',
             'rental_completed' => 'whatsapp_template_rental_completed',
             'review_request' => 'whatsapp_template_review_request',
+            'quote_ready' => 'whatsapp_template_quote_ready',
             default => null,
         };
         if (!$templateKey || empty($booking['phone'])) return;
         $template = trim((string)setting('notifications', $templateKey, ''));
         if ($template === '') return;
         $bookingId = (int)$booking['id'];
-        if (!$this->claimCustomerNotification($bookingId, 'whatsapp', $eventKey)) {
+        if (!$this->claimCustomerNotification($bookingId, 'whatsapp', $claimKey)) {
             return;
         }
 
@@ -368,7 +375,7 @@ final class NotificationService
         } catch (Throwable $e) {
             // A failed provider call must remain retryable. Release the claim
             // so the next scheduled run can try again.
-            $this->releaseCustomerNotificationClaim($bookingId, 'whatsapp', $eventKey);
+            $this->releaseCustomerNotificationClaim($bookingId, 'whatsapp', $claimKey);
             $this->logDelivery($bookingId, 'whatsapp', $booking['phone'], $eventKey, 'failed', 'cloud_api', null, $e->getMessage());
             error_log('[NOTIFICATION WHATSAPP CUSTOMER ERROR] ' . $e->getMessage());
         }
