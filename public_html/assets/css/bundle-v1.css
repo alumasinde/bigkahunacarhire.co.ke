@@ -2153,6 +2153,7 @@ body:not(.admin-body) .bk-car-price-quote strong { font-size: 1rem; color: #8A65
 body:not(.admin-body) .bk-detail-booking .bk-detail-price-quote { font-size: 1.55rem; color: #8A6510; }
 body:not(.admin-body) .bk-detail-booking .bk-detail-quote-text { color: #4F5557; font-size: .86rem; line-height: 1.55; margin: -6px 0 14px; }
 body:not(.admin-body) .bk-status-note { margin: -10px 0 16px; font-size: .76rem; color: #4F5557; }
+.consent-bar p a{color:#E3B33C;text-decoration:underline;text-underline-offset:2px}.consent-bar p a:hover{color:#fff}
 
 
 /* ==== v1/02-components.css ==== */

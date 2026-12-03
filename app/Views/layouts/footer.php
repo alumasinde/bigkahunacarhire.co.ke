@@ -55,7 +55,7 @@
 <?php $gaFooter = analytics_config(); ?>
 <?php if ($gaFooter && $gaFooter['consentRequired']): ?>
 <div class="consent-bar" id="consent-bar" role="dialog" aria-label="Analytics consent" hidden>
-  <p>We'd like to use Google Analytics to see which pages and cars visitors find useful. Nothing loads unless you accept. <a href="<?= base_url('privacy') ?>">Privacy policy</a></p>
+  <p>We use Google Analytics cookies to understand how visitors use our site and which cars are most popular. No analytics data is collected unless you agree. Learn more in our <a href="<?= base_url('privacy') ?>">Privacy Policy</a>.</p>
   <div class="consent-actions">
     <button type="button" class="btn btn-outline btn-sm" data-consent="denied">Decline</button>
     <button type="button" class="btn btn-primary btn-sm" data-consent="granted">Accept analytics</button>
