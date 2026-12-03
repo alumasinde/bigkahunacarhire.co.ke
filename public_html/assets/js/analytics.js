@@ -1,67 +1,56 @@
-// Google Analytics 4 with consent, matching the AlbaTech Solutions setup.
+// Google Analytics 4 cookie banner and events (Consent Mode v2, advanced).
 //
-// The layout prints window.bkAnalytics = {measurementId, consentRequired} only
-// when analytics is enabled in Admin -> Settings -> Google Analytics. Google's
-// script is not requested at all until the visitor accepts the banner (unless
-// consent is switched off in admin). Pages report events through
-// window.bkTrack(name, params), which is always defined and does nothing
-// until GA has loaded.
+// The Google tag itself is printed in <head> by app/Views/layouts/header.php,
+// with analytics_storage 'denied' by default, so Google can always detect it
+// but no analytics cookies are set until the visitor accepts. Accepting
+// switches analytics_storage to 'granted'; declining keeps it denied and
+// removes any GA cookies. Pages report events through window.bkTrack(name,
+// params), which is always defined and does nothing when GA is off.
 (function () {
     'use strict';
 
-    var loaded = false;
-    // Returns true when the event was handed to GA, false when GA is not loaded.
+    var config = window.bkAnalytics;
+    var active = !!(config && config.measurementId && typeof window.gtag === 'function');
+
+    // Returns true when the event was handed to the Google tag.
     window.bkTrack = function (name, params) {
-        if (!loaded || typeof window.gtag !== 'function') return false;
+        if (!active) return false;
         window.gtag('event', name, params || {});
         return true;
     };
 
-    var config = window.bkAnalytics;
-    if (!config || !config.measurementId) return;
+    if (!active) return;
 
     var STORAGE_KEY = 'bk_analytics_consent_v1';
     var banner = document.getElementById('consent-bar');
     var choice = null;
     try { choice = window.localStorage.getItem(STORAGE_KEY); } catch (e) { choice = null; }
 
-    function load() {
-        if (loaded) return;
-        loaded = true;
-        window.dataLayer = window.dataLayer || [];
-        window.gtag = window.gtag || function () { window.dataLayer.push(arguments); };
-        window.gtag('consent', 'default', {
-            analytics_storage: 'denied',
-            ad_storage: 'denied',
-            ad_user_data: 'denied',
-            ad_personalization: 'denied'
-        });
-        window.gtag('js', new Date());
-        window.gtag('consent', 'update', { analytics_storage: 'granted' });
-        window.gtag('config', config.measurementId);
-        var script = document.createElement('script');
-        script.async = true;
-        script.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(config.measurementId);
-        document.head.appendChild(script);
-    }
-
     function showBanner() { if (banner) banner.hidden = false; }
     function hideBanner() { if (banner) banner.hidden = true; }
+
+    // Remove Google Analytics cookies (_ga, _ga_XXXX) for this site.
+    function clearGaCookies() {
+        var host = window.location.hostname;
+        var domains = ['', host, '.' + host.replace(/^www\./, '')];
+        document.cookie.split(';').forEach(function (part) {
+            var name = part.split('=')[0].trim();
+            if (name !== '_ga' && name.indexOf('_ga_') !== 0) return;
+            domains.forEach(function (d) {
+                document.cookie = name + '=; Max-Age=0; path=/' + (d ? '; domain=' + d : '');
+            });
+        });
+    }
 
     function save(value) {
         choice = value;
         try { window.localStorage.setItem(STORAGE_KEY, value); } catch (e) {}
-        if (value === 'granted') {
-            load();
-        } else if (loaded) {
-            window.gtag('consent', 'update', { analytics_storage: 'denied' });
-        }
+        window.gtag('consent', 'update', { analytics_storage: value === 'granted' ? 'granted' : 'denied' });
+        if (value !== 'granted') clearGaCookies();
         hideBanner();
     }
 
-    if (!config.consentRequired || choice === 'granted') {
-        load();
-    } else if (choice !== 'denied') {
+    if (config.consentRequired && choice !== 'granted' && choice !== 'denied') {
         showBanner();
     }
 

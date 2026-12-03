@@ -67,7 +67,7 @@ $gaVal = static fn(string $key, string $default): string => (string) ($gaOld[$ke
 ?>
 <div data-settings-tab="integrations" class="card" id="analytics-settings">
   <div class="card-header"><h2><i class="fa-brands fa-google"></i> Google Analytics</h2></div>
-  <p style="color:var(--color-text-faint);font-size:0.85rem;margin-bottom:16px;">Paste the Measurement ID from Google Analytics → Admin → Data streams → your web stream (it starts with <code>G-</code>). When consent is required, Google's script does not load until a visitor accepts the cookie banner.</p>
+  <p style="color:var(--color-text-faint);font-size:0.85rem;margin-bottom:16px;">Paste the Measurement ID from Google Analytics → Admin → Data streams → your web stream (it starts with <code>G-</code>). When consent is required, the Google tag is on every page (so Google can detect it) but no analytics cookies are stored until a visitor accepts the cookie banner. Until then Google only receives anonymous, cookieless signals.</p>
   <form action="<?= base_url('admin/settings/save') ?>" method="post">
     <?= csrf_field() ?>
     <input type="hidden" name="group" value="analytics">
@@ -84,7 +84,7 @@ $gaVal = static fn(string $key, string $default): string => (string) ($gaOld[$ke
         <input type="text" id="ga4_measurement_id" name="settings[ga4_measurement_id]" value="<?= e($gaOld['ga4_measurement_id_raw'] ?? setting('analytics', 'ga4_measurement_id')) ?>" placeholder="G-XXXXXXXXXX" maxlength="24" autocomplete="off">
       </div>
       <div class="form-group">
-        <label for="analytics_consent_required">Consent before Google Analytics loads</label>
+        <label for="analytics_consent_required">Consent before analytics cookies</label>
         <select id="analytics_consent_required" name="settings[analytics_consent_required]">
           <option value="1" <?= $gaVal('analytics_consent_required', '1') !== '0' ? 'selected' : '' ?>>Required (show cookie banner)</option>
           <option value="0" <?= $gaVal('analytics_consent_required', '1') === '0' ? 'selected' : '' ?>>Not required</option>

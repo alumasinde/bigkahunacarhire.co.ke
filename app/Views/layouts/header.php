@@ -8,6 +8,32 @@ $w = static fn(string $key, string $default = ''): string => setting('website', 
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<?php
+// Google tag (GA4) with Consent Mode v2, placed high in <head> as Google
+// recommends so its tag check can find it. Analytics cookies stay off
+// (analytics_storage: denied) until the visitor accepts the banner; a stored
+// "granted" choice is restored before the tag runs. The banner and events
+// live in assets/js/analytics.js. Configure in Admin -> Settings.
+$gaConfig = analytics_config();
+if ($gaConfig): ?>
+<script async src="https://www.googletagmanager.com/gtag/js?id=<?= e($gaConfig['measurementId']) ?>"></script>
+<script>
+  window.bkAnalytics = <?= json_encode($gaConfig, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  var bkGranted = !window.bkAnalytics.consentRequired;
+  try { bkGranted = bkGranted || localStorage.getItem('bk_analytics_consent_v1') === 'granted'; } catch (e) {}
+  gtag('consent', 'default', {
+    analytics_storage: bkGranted ? 'granted' : 'denied',
+    ad_storage: 'denied',
+    ad_user_data: 'denied',
+    ad_personalization: 'denied'
+  });
+  gtag('set', 'ads_data_redaction', true);
+  gtag('js', new Date());
+  gtag('config', window.bkAnalytics.measurementId);
+</script>
+<?php endif; ?>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title><?= e($seo['title']) ?></title>
 <meta name="description" content="<?= e($seo['description']) ?>">
@@ -56,14 +82,6 @@ $ogSize = is_file($ogFile) ? getimagesize($ogFile) : false;
 
 <?= style_links() ?>
 
-<?php
-// Google Analytics 4. Only the settings are printed here: assets/js/analytics.js
-// loads Google's script, and (when consent is required) only after the visitor
-// accepts the cookie banner. Configure in Admin -> Settings -> Google Analytics.
-$gaConfig = analytics_config();
-if ($gaConfig): ?>
-<script>window.bkAnalytics=<?= json_encode($gaConfig, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;</script>
-<?php endif; ?>
 
 <!-- Local business structured data -->
 <script type="application/ld+json">
