@@ -7,7 +7,8 @@
 declare(strict_types=1);
 
 error_reporting(E_ALL);
-ini_set('display_errors', getenv('APP_ENV') === 'production' ? '0' : '1');
+// Hide errors until .env is loaded; the real setting is applied just below.
+ini_set('display_errors', '0');
 
 // ---------------------------------------------------------------
 // Environment (.env-style loading without Composer)
@@ -32,6 +33,11 @@ function env(string $key, mixed $default = null): mixed
     $value = getenv($key);
     return $value === false ? $default : $value;
 }
+
+// Show PHP errors on screen only in local/dev environments. Errors are still
+// logged; visitors on the live site never see warnings or file paths.
+ini_set('display_errors', env('APP_ENV', 'production') === 'production' ? '0' : '1');
+ini_set('log_errors', '1');
 
 // ---------------------------------------------------------------
 // Database credentials

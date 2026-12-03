@@ -235,6 +235,11 @@ final class CarService
              WHERE id = :id'
         );
         $data['id'] = $id;
+        // The admin form has no slug field: keep the existing URL rather than
+        // regenerating it from the name, so renaming a car doesn't break links.
+        if (trim((string) ($data['slug'] ?? '')) === '') {
+            $data['slug'] = $this->find($id)['slug'] ?? '';
+        }
         return $stmt->execute($this->bindable($data) + [':id' => $id]);
     }
 
@@ -249,7 +254,7 @@ final class CarService
         return [
             ':category_id'      => $data['category_id'] ?: null,
             ':name'             => $data['name'],
-            ':slug'             => $data['slug'] ?: slugify($data['name']),
+            ':slug'             => trim((string) ($data['slug'] ?? '')) !== '' ? slugify((string) $data['slug']) : slugify($data['name']),
             ':brand'            => $data['brand'],
             ':model'            => $data['model'],
             ':year'             => $data['year'] ?: null,
