@@ -2,8 +2,9 @@
 
 <?php
 $goLiveIssues=[];
-if(APP_ENV==='production' && MPESA_ENV!=='production') $goLiveIssues[]='M-Pesa is still in <strong>sandbox</strong> mode while the site is live in production.';
-if(APP_ENV==='production' && PAYSTACK_ENABLED && str_starts_with(PAYSTACK_SECRET_KEY,'sk_test_')) $goLiveIssues[]='Paystack is using a <strong>test</strong> secret key while the site is live in production. Switch to a live key before accepting real payments.';
+if(APP_ENV==='production' && setting('mpesa','stk_enabled','0')==='1' && MPESA_ENV!=='production') $goLiveIssues[]='M-Pesa is still in <strong>sandbox</strong> mode while the site is live in production.';
+if(APP_ENV==='production' && !KopoKopoService::configured()) $goLiveIssues[]='M-Pesa payments are not set up: add the <strong>KOPOKOPO_*</strong> keys to .env (see Settings → Payments).';
+elseif(APP_ENV==='production' && KopoKopoService::isSandbox()) $goLiveIssues[]='Kopo Kopo is still on the <strong>sandbox</strong> while the site is live. Set KOPOKOPO_ENV=production, KOPOKOPO_BASE_URL and your live keys before accepting real payments.';
 if(str_contains(setting('general','phone_primary'),'000 000')) $goLiveIssues[]='The primary phone number is still a placeholder — update it under Settings → General.';
 if(analytics_config()===null) $goLiveIssues[]='Google Analytics is not enabled yet (Settings → Google Analytics).';
 if(empty(setting('seo','google_site_verification'))) $goLiveIssues[]='Google Search Console verification is not configured yet.';

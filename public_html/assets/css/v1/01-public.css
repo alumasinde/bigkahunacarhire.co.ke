@@ -1128,7 +1128,7 @@ body:not(.admin-body) iframe {
 
 
 /* =========================================================
-   Public mobile shell + Paystack checkout compatibility
+   Public mobile shell
    ========================================================= */
 html,
 body:not(.admin-body) {
@@ -1222,18 +1222,6 @@ body:not(.admin-body) .site-footer {
   }
 }
 
-/* Paystack owns the checkout iframe. Never let the site's narrow mobile
-   containers clip the checkout layer or force the customer to zoom/scroll. */
-body.paystack-checkout-active {
-  overflow: hidden !important;
-}
-
-body.paystack-checkout-active .site-header,
-body.paystack-checkout-active main,
-body.paystack-checkout-active .site-footer {
-  isolation: auto;
-}
-
 .payment-waiting[hidden]{display:none !important;}
 
 .payment-waiting.is-ready {
@@ -1245,18 +1233,8 @@ body.paystack-checkout-active .site-footer {
 }
 
 
-/* Paystack Popup V2 creates its own top-level checkout iframe. Do not apply
-   the site's content-image sizing rule to that payment layer. */
-body:not(.admin-body) > iframe[src*="paystack"] {
-  max-width: none !important;
-}
-body:not(.admin-body) iframe[src*="checkout.paystack.com"],
-body:not(.admin-body) iframe[src*="paystack.co"] {
-  max-width: none !important;
-}
-
 /* =========================================================
-   Payment experience refinement — Paystack / customer account
+   Payment experience refinement — M-Pesa / customer account
    Scoped to payment UI only.
    ========================================================= */
 .payment-ui-card{overflow:hidden;background:linear-gradient(180deg,#fff 0%,#fcfbf7 100%)}
@@ -1289,28 +1267,15 @@ body:not(.admin-body) iframe[src*="paystack.co"] {
 .payment-trust-row{display:flex;justify-content:space-between;gap:.35rem;margin-top:.75rem;color:#7c8586;font-size:.57rem;font-weight:700}
 .payment-trust-row span{display:inline-flex;align-items:center;gap:.25rem}
 .payment-trust-row i{color:#9a741e}
-.payment-paystack-intro{padding:.85rem 0 .7rem}
-.payment-paystack-brand{display:flex;align-items:center;gap:.55rem}
-.payment-paystack-lock{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:#f6edd1;color:#8b681b}
-.payment-paystack-brand strong{display:block;color:var(--bk-ink);font-size:.78rem}
-.payment-paystack-brand span{display:block;color:var(--bk-muted);font-size:.59rem;margin-top:.08rem}
-.payment-paystack-intro>p{margin:.6rem 0 0;color:var(--bk-muted);font-size:.67rem;line-height:1.55}
-
-/* Paystack's V2 checkout is a top-level iframe. Keep it above all site
-   containers and give it the full viewport so mobile users never need to
-   scroll or zoom to find the payment form. */
-body:not(.admin-body) > iframe[src*="paystack"],
-body:not(.admin-body) > iframe[src*="checkout.paystack.com"],
-body:not(.admin-body) iframe[src*="checkout.paystack.com"]{
-  position:fixed !important;
-  inset:0 !important;
-  width:100vw !important;
-  height:100vh !important;
-  max-width:none !important;
-  max-height:none !important;
-  border:0 !important;
-  z-index:2147483647 !important;
-}
+.payment-mpesa-form{margin:.9rem 0 0;text-align:left}
+.payment-mpesa-form label{display:block;color:var(--bk-ink);font-weight:800;font-size:.74rem;margin-bottom:.35rem}
+.payment-mpesa-form input[type=tel]{width:100%;font-size:1rem;letter-spacing:.02em;padding:.75rem .85rem;margin-bottom:.35rem}
+.payment-mpesa-form small{display:block;color:var(--bk-muted);font-size:.64rem;line-height:1.5;margin-bottom:.8rem}
+.payment-card-mpesa .payment-waiting{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .5rem;padding:.75rem .85rem;text-align:left}
+.payment-card-mpesa .payment-waiting strong{color:var(--bk-ink);font-size:.78rem}
+.payment-card-mpesa .payment-waiting span{flex-basis:100%;color:var(--bk-muted);font-size:.68rem;line-height:1.5}
+.payment-card-mpesa .payment-waiting[hidden]{display:none!important}
+.payment-mpesa-steps{margin:.65rem 0 0;padding-left:1.1rem;color:var(--bk-muted);font-size:.66rem;line-height:1.6;text-align:left}
 
 @media(max-width:640px){
   .payment-ui-heading{align-items:flex-start}
@@ -1318,43 +1283,28 @@ body:not(.admin-body) iframe[src*="checkout.paystack.com"]{
   .payment-due-box>strong{font-size:1.8rem}
   .payment-action-panel{padding:.85rem}
   .payment-trust-row{font-size:.52rem}
-  .payment-paystack-intro>p{font-size:.64rem}
 }
 
 
 /* =========================================================
-   Paystack-only checkout UX
+   M-Pesa (Kopo Kopo STK Push) payment card
    ========================================================= */
-.payment-card-paystack {
+.payment-card-mpesa {
     max-width: 720px;
     margin-inline: auto;
 }
 
-.payment-card-paystack .payment-card-header {
+.payment-card-mpesa .payment-card-header {
     gap: 14px;
 }
 
-.payment-card-paystack .payment-paystack-intro {
-    background: #fbfaf5;
-    border: 1px solid #ece7d8;
-    border-radius: 14px;
-    padding: 14px;
-    margin: 12px 0 16px;
-}
-
-.payment-card-paystack .payment-paystack-intro > p {
-    font-size: .78rem;
-    line-height: 1.6;
-    margin-bottom: 0;
-}
-
-.payment-card-paystack .payment-pay-btn {
+.payment-card-mpesa .payment-pay-btn {
     min-height: 54px;
     font-size: .88rem;
     letter-spacing: -.01em;
 }
 
-.payment-card-paystack .payment-trust-row {
+.payment-card-mpesa .payment-trust-row {
     font-size: .65rem;
     justify-content: center;
     gap: 18px;
@@ -1380,12 +1330,12 @@ body:not(.admin-body) iframe[src*="checkout.paystack.com"]{
 }
 
 @media (max-width: 560px) {
-    .payment-card-paystack .payment-trust-row {
+    .payment-card-mpesa .payment-trust-row {
         flex-wrap: wrap;
         gap: 10px 16px;
     }
 
-    .payment-card-paystack .payment-pay-btn {
+    .payment-card-mpesa .payment-pay-btn {
         min-height: 52px;
     }
 }

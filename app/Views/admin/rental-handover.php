@@ -49,17 +49,20 @@
         </div>
 
         <?php if(!$handoverReady): ?>
-          <?php if($paystackEnabled): ?>
-            <button id="handover-pay-btn" type="button" class="btn btn-primary btn-block">
-              <i class="fa-solid fa-lock"></i> Pay <?= money($remainingBalance) ?> balance with Paystack
-            </button>
-            <p id="handover-pay-error" class="field-error" hidden></p>
-            <div id="handover-pay-status" class="handover-pay-status" hidden aria-live="polite"></div>
-            <small class="handover-payment-help">The secure Paystack checkout will open on this device. Handover remains locked until the payment is verified.</small>
+          <?php if($mpesaEnabled): ?>
+            <?php view('partials/mpesa-pay', [
+                'payUrl' => base_url('admin/bookings/' . (int)$b['id'] . '/pay-balance'),
+                'amount' => $remainingBalance,
+                'buttonLabel' => 'Send M-Pesa prompt for',
+                'phone' => (string)$b['phone'],
+                'publicToken' => '',
+                'note' => 'The customer gets an M-Pesa prompt on this phone and enters their PIN. Change the number if someone else is paying. Handover unlocks as soon as M-Pesa confirms.',
+                'successText' => 'Payment confirmed. Unlocking handover…',
+            ]); ?>
           <?php else: ?>
             <div class="payment-state payment-state-pending">
               <i class="fa-solid fa-circle-exclamation"></i>
-              <div><strong>Paystack is unavailable</strong><span>Enable online payments before completing this handover.</span></div>
+              <div><strong>M-Pesa prompts are switched off</strong><span>Set up Kopo Kopo in .env and turn on M-Pesa payments in Settings &gt; Payments.</span></div>
             </div>
           <?php endif; ?>
         <?php endif; ?>
@@ -176,81 +179,7 @@
 </div>
 
 
-<?php if($b['status']==='confirmed' && !$handoverReady && $paystackEnabled): ?>
-<script src="https://js.paystack.co/v2/inline.js"></script>
-<script>
-(function(){
-  const button = document.getElementById('handover-pay-btn');
-  const errorEl = document.getElementById('handover-pay-error');
-  const statusEl = document.getElementById('handover-pay-status');
-  const base = <?= json_encode(base_url('')) ?>;
-  const csrf = <?= json_encode(csrf_token()) ?>;
-  const bookingId = <?= (int)$b['id'] ?>;
-  const publicKey = <?= json_encode($paystackPublicKey) ?>;
 
-  function showError(message){
-    if(errorEl){ errorEl.hidden=false; errorEl.textContent=message; }
-    if(statusEl){ statusEl.hidden=true; }
-    if(button){ button.disabled=false; }
-  }
-
-  function showStatus(message){
-    if(statusEl){ statusEl.hidden=false; statusEl.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> '+message; }
-    if(errorEl){ errorEl.hidden=true; }
-  }
-
-  function verify(reference, attempts){
-    fetch(base+'admin/payments/paystack/status/'+encodeURIComponent(reference), {
-      headers:{'Accept':'application/json'}
-    }).then(function(r){ return r.json(); }).then(function(data){
-      if(data.status === 'completed' || Number(data.remaining_balance) <= 0.009){
-        showStatus('Payment verified. Unlocking handover…');
-        window.setTimeout(function(){ window.location.reload(); }, 600);
-        return;
-      }
-      if(attempts <= 0){
-        showError('Payment was not confirmed yet. The payment may still be processing. Check the payment status before trying again.');
-        return;
-      }
-      window.setTimeout(function(){ verify(reference, attempts-1); }, attempts > 6 ? 750 : 1500);
-    }).catch(function(){
-      if(attempts <= 0){ showError('We could not verify the payment yet. Please refresh and check the payment status.'); return; }
-      window.setTimeout(function(){ verify(reference, attempts-1); }, 1500);
-    });
-  }
-
-  function openCheckout(accessCode, reference){
-    if(typeof PaystackPop === 'undefined'){
-      showError('Secure Paystack checkout could not be loaded. Check the internet connection and try again.');
-      return;
-    }
-    const popup = new PaystackPop();
-    popup.resumeTransaction(accessCode, {
-      onSuccess:function(){ showStatus('Payment received. Verifying with Paystack…'); verify(reference, 12); },
-      onCancel:function(){ showError('Payment was cancelled. The handover remains locked.'); },
-      onError:function(err){ showError((err && err.message) || 'Paystack could not open the checkout. Please try again.'); }
-    });
-  }
-
-  button?.addEventListener('click', function(){
-    button.disabled=true;
-    showStatus('Starting secure balance payment…');
-    const form = new URLSearchParams();
-    form.set('csrf_token', csrf);
-    fetch(base+'admin/bookings/'+bookingId+'/pay-balance', {
-      method:'POST',
-      headers:{'Content-Type':'application/x-www-form-urlencoded; charset=UTF-8','Accept':'application/json'},
-      body:form.toString()
-    }).then(function(r){ return r.json().then(function(d){ if(!r.ok) throw new Error(d.message || 'Could not start payment.'); return d; }); })
-      .then(function(data){
-        if(!data.access_code) throw new Error(data.message || 'Paystack did not return a checkout access code.');
-        openCheckout(data.access_code, data.reference);
-      })
-      .catch(function(err){ showError(err.message || 'Could not start the balance payment.'); });
-  });
-})();
-</script>
-<?php endif; ?>
 
 <style>
 .handover-payment-gate{border:1px solid #e8e5dc;border-radius:14px;padding:16px;margin-bottom:18px;background:#faf9f5}
@@ -270,7 +199,14 @@
 .handover-payment-help{display:block;color:var(--color-text-faint);font-size:.7rem;line-height:1.5;margin-top:8px}
 .handover-checkout-form.is-disabled{opacity:.68}
 .handover-locked-message{display:flex;gap:8px;align-items:center;padding:11px 12px;margin-bottom:12px;border-radius:10px;background:#f3f2ee;color:var(--color-text-faint);font-size:.76rem}
-.handover-pay-status{margin-top:10px;padding:10px;border-radius:9px;background:#f3f7fb;font-size:.76rem}
+.handover-payment-gate .payment-card-mpesa{background:#fff;border:1px solid #ebe8df;border-radius:12px;padding:14px}
+.handover-payment-gate .payment-mpesa-form label{display:block;font-weight:700;font-size:.8rem;margin-bottom:6px}
+.handover-payment-gate .payment-mpesa-form input[type=tel]{width:100%;font-size:1rem;padding:10px 12px;margin-bottom:6px}
+.handover-payment-gate .payment-mpesa-form small{display:block;color:var(--color-text-faint);font-size:.72rem;line-height:1.5;margin-bottom:10px}
+.handover-payment-gate .payment-waiting{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin-top:10px;padding:10px;border-radius:9px;background:#f3f7fb;font-size:.78rem}
+.handover-payment-gate .payment-waiting span{flex-basis:100%;color:var(--color-text-faint)}
+.handover-payment-gate .payment-waiting[hidden]{display:none}
+.handover-payment-gate .payment-trust-row{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:10px;color:var(--color-text-faint);font-size:.7rem}
 .handover-financial-status{display:flex;gap:10px;align-items:center;padding:12px;border-radius:10px;margin-bottom:12px}
 .handover-financial-status.paid{background:#f1faf4}
 .handover-financial-status.due{background:#fffbef}

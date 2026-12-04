@@ -246,63 +246,60 @@ $gaVal = static fn(string $key, string $default): string => (string) ($gaOld[$ke
 </div>
 
 <div data-settings-tab="payments" class="card payment-settings-card">
-  <div class="card-header"><h2>Paystack Settings</h2></div>
+  <div class="card-header"><h2>M-Pesa Payments (Kopo Kopo)</h2></div>
   <p style="color:var(--color-text-faint);font-size:0.85rem;margin-bottom:16px;">
-    Configure the online booking deposit without touching code. API credentials remain on the server
-    in <code>.env</code>. These settings control the customer-facing Paystack experience.
+    Customers type their phone number, get an M-Pesa prompt and enter their PIN. Money goes to your
+    Kopo Kopo till and the booking is confirmed automatically. The Kopo Kopo keys stay on the server in <code>.env</code>.
   </p>
+
+  <?php
+    $k2Checks = [
+        'KOPOKOPO_CLIENT_ID' => KOPOKOPO_CLIENT_ID !== '',
+        'KOPOKOPO_CLIENT_SECRET' => KOPOKOPO_CLIENT_SECRET !== '',
+        'KOPOKOPO_API_KEY' => KOPOKOPO_API_KEY !== '',
+        'KOPOKOPO_TILL_NUMBER' => KOPOKOPO_TILL_NUMBER !== '',
+    ];
+    $k2Ready = KopoKopoService::configured();
+  ?>
+  <div class="settings-security-note">
+    <i class="fa-solid <?= $k2Ready ? 'fa-circle-check' : 'fa-triangle-exclamation' ?>"></i>
+    <span>
+      <strong><?= $k2Ready ? 'Kopo Kopo is connected' : 'Kopo Kopo is not set up yet' ?></strong>
+      (<?= KopoKopoService::isSandbox() ? 'sandbox: test payments only' : 'live' ?>).
+      <?php foreach ($k2Checks as $name => $ok): ?>
+        <code><?= $name ?></code> <?= $ok ? 'set' : '<strong>missing</strong>' ?>;
+      <?php endforeach; ?>
+      callback URL: <code><?= e(KOPOKOPO_CALLBACK_URL) ?></code>
+    </span>
+  </div>
 
   <form action="<?= base_url('admin/settings/save') ?>" method="post">
     <?= csrf_field() ?>
-    <input type="hidden" name="group" value="paystack">
+    <input type="hidden" name="group" value="payments">
 
     <div class="form-row">
       <div class="form-group">
-        <label for="paystack-enabled">Online Payments</label>
-        <select id="paystack-enabled" name="settings[enabled]">
-          <option value="1" <?= setting('paystack','enabled','1') === '1' ? 'selected' : '' ?>>Enabled</option>
-          <option value="0" <?= setting('paystack','enabled','1') === '0' ? 'selected' : '' ?>>Disabled</option>
+        <label for="payments-enabled">M-Pesa payments on the website</label>
+        <select id="payments-enabled" name="settings[enabled]">
+          <option value="1" <?= setting('payments','enabled','1') === '1' ? 'selected' : '' ?>>Enabled</option>
+          <option value="0" <?= setting('payments','enabled','1') === '0' ? 'selected' : '' ?>>Disabled</option>
         </select>
-        <small style="color:var(--color-text-faint);">Disable this to temporarily hide the Paystack payment action without removing the integration.</small>
+        <small style="color:var(--color-text-faint);">Turn off to hide the M-Pesa payment box (for example during maintenance).</small>
       </div>
 
       <div class="form-group">
-        <label for="paystack-deposit">Deposit Percentage</label>
-        <input type="number" min="1" max="100" step="1" id="paystack-deposit" name="settings[deposit_percentage]" value="<?= e(setting('paystack','deposit_percentage','30')) ?>">
-        <small style="color:var(--color-text-faint);">The percentage of the booking total requested at online checkout.</small>
-      </div>
-
-      <div class="form-group">
-        <label for="paystack-label">Checkout Label</label>
-        <input type="text" id="paystack-label" name="settings[display_label]" value="<?= e(setting('paystack','display_label','Pay securely')) ?>" maxlength="80">
-        <small style="color:var(--color-text-faint);">Short heading shown above the payment action.</small>
-      </div>
-
-      <div class="form-group">
-        <label for="paystack-channels">Payment Channels</label>
-        <input type="text" id="paystack-channels" name="settings[channels]" value="<?= e(setting('paystack','channels','card,mobile_money,bank_transfer')) ?>" placeholder="card,mobile_money,bank_transfer">
-        <small style="color:var(--color-text-faint);">
-          Comma-separated: card, bank, ussd, qr, mobile_money, bank_transfer, eft.
-          Leave blank to let Paystack decide the available channels.
-        </small>
+        <label for="payments-deposit">Deposit Percentage</label>
+        <input type="number" min="1" max="100" step="1" id="payments-deposit" name="settings[deposit_percentage]" value="<?= e(setting('payments','deposit_percentage','30')) ?>">
+        <small style="color:var(--color-text-faint);">Share of the booking total asked for first. The rest is paid before handover.</small>
       </div>
     </div>
 
     <div class="form-group">
-      <label for="paystack-description">Checkout Description</label>
-      <textarea id="paystack-description" name="settings[checkout_description]" rows="3"><?= e(setting('paystack','checkout_description','Pay your booking deposit securely using the payment methods available through Paystack.')) ?></textarea>
+      <label for="payments-description">Text shown above the payment box</label>
+      <textarea id="payments-description" name="settings[checkout_description]" rows="3" maxlength="300"><?= e(setting('payments','checkout_description','Pay with M-Pesa: we send a payment prompt to your phone and you enter your M-Pesa PIN to confirm.')) ?></textarea>
     </div>
 
-    <div class="settings-security-note">
-      <i class="fa-solid fa-shield-halved"></i>
-      <span>
-        <strong>Credentials stay server-side.</strong>
-        Configure <code>PAYSTACK_SECRET_KEY</code>, <code>PAYSTACK_PUBLIC_KEY</code>,
-        <code>PAYSTACK_CALLBACK_URL</code> and <code>PAYSTACK_WEBHOOK_URL</code> in <code>.env</code>.
-      </span>
-    </div>
-
-    <button type="submit" class="btn btn-primary"><i class="fa-solid fa-floppy-disk"></i> Save Paystack Settings</button>
+    <button type="submit" class="btn btn-primary"><i class="fa-solid fa-floppy-disk"></i> Save Payment Settings</button>
   </form>
 </div>
 

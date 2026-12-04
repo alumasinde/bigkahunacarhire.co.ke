@@ -155,13 +155,16 @@ final class PaymentService
         return $stmt->fetchAll();
     }
 
-    public function latestPendingPaystackForBooking(int $bookingId): ?array
+    /**
+     * The newest Kopo Kopo STK prompt for a booking that is still waiting for
+     * the customer's PIN. Used to stop double prompts.
+     */
+    public function latestPendingKopoKopoForBooking(int $bookingId): ?array
     {
         $stmt = $this->db->prepare(
             "SELECT * FROM payments
              WHERE booking_id = :booking_id
-               AND gateway = 'paystack'
-               AND payment_method = 'online'
+               AND gateway = 'kopokopo'
                AND status = 'pending'
              ORDER BY created_at DESC, id DESC LIMIT 1"
         );
@@ -170,71 +173,74 @@ final class PaymentService
         return $row ?: null;
     }
 
-    /**
-     * Close unfinished Paystack attempts before creating a fresh checkout.
-     * This preserves payment history while preventing stale access codes from
-     * being offered to the customer.
-     */
-    public function supersedePendingPaystackForBooking(int $bookingId): bool
+    /** Pending Kopo Kopo prompts older than $minutes (for reconciliation). */
+    public function stalePendingKopoKopo(int $minutes = 3, int $limit = 50): array
     {
         $stmt = $this->db->prepare(
-            "UPDATE payments
-             SET status = 'failed',
-                 result_code = 'superseded',
-                 result_desc = 'Payment attempt replaced by a new checkout.'
-             WHERE booking_id = :booking_id
-               AND gateway = 'paystack'
-               AND payment_method = 'online'
-               AND status = 'pending'"
+            "SELECT * FROM payments
+             WHERE gateway = 'kopokopo' AND status = 'pending'
+               AND checkout_request_id IS NOT NULL
+               AND created_at < (NOW() - INTERVAL :minutes MINUTE)
+             ORDER BY created_at ASC LIMIT :lim"
         );
-        return $stmt->execute([':booking_id' => $bookingId]);
+        $stmt->bindValue(':minutes', $minutes, PDO::PARAM_INT);
+        $stmt->bindValue(':lim', $limit, PDO::PARAM_INT);
+        $stmt->execute();
+        return $stmt->fetchAll();
     }
 
-    public function attachPaystackInitialization(
-        string $reference,
-        string $accessCode,
-        string $authorizationUrl
-    ): bool {
-        $stmt = $this->db->prepare(
-            'UPDATE payments
-             SET paystack_access_code = :access_code,
-                 authorization_url = :authorization_url
-             WHERE reference = :reference'
-        );
-        return $stmt->execute([
-            ':access_code' => $accessCode,
-            ':authorization_url' => $authorizationUrl,
-            ':reference' => $reference,
-        ]);
-    }
-
-    public function createPaystack(
+    /** Record an M-Pesa STK Push sent through Kopo Kopo. */
+    public function createKopoKopo(
         int $bookingId,
         string $phone,
-        string $email,
+        ?string $email,
         float $amount,
         string $reference,
         string $purpose = 'deposit'
     ): int {
-        $allowedPurposes = ['deposit', 'balance', 'other'];
-        if (!in_array($purpose, $allowedPurposes, true)) {
+        if (!in_array($purpose, ['deposit', 'balance', 'other'], true)) {
             $purpose = 'other';
         }
 
         $stmt = $this->db->prepare(
-            'INSERT INTO payments
+            "INSERT INTO payments
              (booking_id, payment_method, gateway, channel, reference, payment_purpose, phone, customer_email, amount, status)
-             VALUES (:booking_id, "online", "paystack", "checkout", :reference, :purpose, :phone, :email, :amount, "pending")'
+             VALUES (:booking_id, 'stk', 'kopokopo', 'mpesa', :reference, :purpose, :phone, :email, :amount, 'pending')"
         );
         $stmt->execute([
             ':booking_id' => $bookingId,
             ':reference' => $reference,
             ':purpose' => $purpose,
             ':phone' => $phone,
-            ':email' => $email,
+            ':email' => $email !== '' ? $email : null,
             ':amount' => $amount,
         ]);
         return (int)$this->db->lastInsertId();
+    }
+
+    /** Store Kopo Kopo's incoming-payment id; status checks and callbacks use it. */
+    public function attachKopoKopoId(int $paymentId, string $k2Id): bool
+    {
+        $stmt = $this->db->prepare(
+            'UPDATE payments SET checkout_request_id = :cid, gateway_transaction_id = :tid WHERE id = :id'
+        );
+        return $stmt->execute([':cid' => $k2Id, ':tid' => $k2Id, ':id' => $paymentId]);
+    }
+
+    /** Mark a payment whose prompt could not be sent at all. */
+    public function markRequestFailed(int $paymentId, string $message): bool
+    {
+        $stmt = $this->db->prepare(
+            "UPDATE payments SET status = 'failed', result_code = 'NOT_SENT', result_desc = :desc
+             WHERE id = :id AND status = 'pending'"
+        );
+        return $stmt->execute([':desc' => mb_substr($message, 0, 255), ':id' => $paymentId]);
+    }
+
+    /** Bump updated_at so status polling can throttle calls to Kopo Kopo. */
+    public function touch(int $paymentId): void
+    {
+        $this->db->prepare('UPDATE payments SET updated_at = NOW() WHERE id = :id')->execute([':id' => $paymentId]);
     }
 
     public function findByReference(string $reference): ?array
@@ -245,61 +251,6 @@ final class PaymentService
         $stmt->execute([':reference' => $reference]);
         $row = $stmt->fetch();
         return $row ?: null;
-    }
-
-    public function markPaystackCompleted(
-        string $reference,
-        ?string $channel,
-        array $gatewayData,
-        string $rawPayload
-    ): bool {
-        $stmt = $this->db->prepare(
-            'UPDATE payments
-             SET status = "completed",
-                 channel = :channel,
-                 gateway_transaction_id = :transaction_id,
-                 gateway_response = :gateway_response,
-                 result_code = "0",
-                 result_desc = "Payment confirmed by Paystack",
-                 raw_callback = :raw
-             WHERE reference = :reference
-               AND status = "pending"'
-        );
-
-        $stmt->execute([
-            ':channel' => $channel ?: 'unknown',
-            ':transaction_id' => (string)($gatewayData['id'] ?? ''),
-            ':gateway_response' => (string)($gatewayData['gateway_response'] ?? 'Successful'),
-            ':raw' => $rawPayload,
-            ':reference' => $reference,
-        ]);
-        return $stmt->rowCount() > 0;
-    }
-
-    public function markPaystackFailed(
-        string $reference,
-        string $status,
-        string $message,
-        string $rawPayload
-    ): bool {
-        $stmt = $this->db->prepare(
-            'UPDATE payments
-             SET status = "failed",
-                 result_code = :code,
-                 result_desc = :message,
-                 gateway_response = :gateway_response,
-                 raw_callback = :raw
-             WHERE reference = :reference
-               AND status = "pending"'
-        );
-
-        return $stmt->execute([
-            ':code' => $status ?: 'failed',
-            ':message' => $message,
-            ':gateway_response' => $message,
-            ':raw' => $rawPayload,
-            ':reference' => $reference,
-        ]);
     }
 
     public function pendingManualVerificationCount(): int
@@ -315,7 +266,7 @@ final class PaymentService
 
     /**
      * Completed-payment totals and counts by gateway for a date range,
-     * so the dashboard/reports can show the M-Pesa vs Paystack mix
+     * so the dashboard/reports can show the payment-method mix
      * instead of only a combined total.
      *
      * @return array<string, array{label:string, count:int, total:float}>
@@ -325,6 +276,7 @@ final class PaymentService
         $stmt = $this->db->prepare(
             "SELECT
                 CASE
+                    WHEN gateway = 'kopokopo' THEN 'kopokopo'
                     WHEN gateway = 'paystack' THEN 'paystack'
                     WHEN payment_method = 'manual' THEN 'manual'
                     ELSE 'stk'
@@ -338,13 +290,15 @@ final class PaymentService
         );
         $stmt->execute([':from' => $from, ':to' => $to]);
 
-        $labels = ['paystack' => 'Paystack', 'stk' => 'M-Pesa STK', 'manual' => 'Manual M-Pesa'];
+        $labels = ['kopokopo' => 'M-Pesa (Kopo Kopo)', 'stk' => 'M-Pesa STK (Daraja)', 'manual' => 'Manual M-Pesa'];
         $result = [];
         foreach ($labels as $key => $label) {
             $result[$key] = ['label' => $label, 'count' => 0, 'total' => 0.0];
         }
         foreach ($stmt->fetchAll() as $row) {
             $bucket = (string)$row['bucket'];
+            // Old Paystack payments only appear when the range contains some.
+            $result[$bucket] ??= ['label' => 'Paystack (old)', 'count' => 0, 'total' => 0.0];
             $result[$bucket]['count'] = (int)$row['cnt'];
             $result[$bucket]['total'] = (float)$row['total'];
         }
@@ -356,7 +310,7 @@ final class PaymentService
      * (not just the one representing a booking), joined with booking/customer
      * info, with filters for gateway, status, and free-text search.
      *
-     * Gateway filter values: 'paystack', 'stk', 'manual', '' (all).
+     * Gateway filter values: 'kopokopo', 'stk', 'manual', 'paystack' (old), '' (all).
      * A payment counts as 'stk' when it has no gateway and isn't manual —
      * this mirrors the bucket logic in completedTotalsByGateway().
      */
@@ -371,7 +325,9 @@ final class PaymentService
         }
 
         if (!empty($filters['gateway'])) {
-            if ($filters['gateway'] === 'paystack') {
+            if ($filters['gateway'] === 'kopokopo') {
+                $where[] = "p.gateway = 'kopokopo'";
+            } elseif ($filters['gateway'] === 'paystack') {
                 $where[] = "p.gateway = 'paystack'";
             } elseif ($filters['gateway'] === 'manual') {
                 $where[] = "p.payment_method = 'manual'";
@@ -452,12 +408,15 @@ final class PaymentService
                 result_code = "0", result_desc = :desc, raw_callback = :raw
              WHERE checkout_request_id = :cid AND status = "pending"'
         );
-        return $stmt->execute([
-            ':receipt' => $receiptNumber,
-            ':desc'    => $resultDesc,
+        $stmt->execute([
+            ':receipt' => mb_substr($receiptNumber, 0, 30),
+            ':desc'    => mb_substr($resultDesc, 0, 255),
             ':raw'     => $rawPayload,
             ':cid'     => $checkoutRequestId,
         ]);
+        // True only for the request that moved it pending -> completed, so
+        // a repeated callback never sends the receipt twice.
+        return $stmt->rowCount() > 0;
     }
 
     public function markFailed(string $checkoutRequestId, string $resultCode, string $resultDesc, string $rawPayload): bool
@@ -466,11 +425,12 @@ final class PaymentService
             'UPDATE payments SET status = "failed", result_code = :code, result_desc = :desc, raw_callback = :raw
              WHERE checkout_request_id = :cid AND status = "pending"'
         );
-        return $stmt->execute([
-            ':code' => $resultCode,
-            ':desc' => $resultDesc,
+        $stmt->execute([
+            ':code' => mb_substr($resultCode, 0, 10),
+            ':desc' => mb_substr($resultDesc, 0, 255),
             ':raw'  => $rawPayload,
             ':cid'  => $checkoutRequestId,
         ]);
+        return $stmt->rowCount() > 0;
     }
 }

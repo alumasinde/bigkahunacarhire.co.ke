@@ -135,12 +135,7 @@
 <div class="card" data-scope="payment-row">
   <div class="card-header"><h2>Payment</h2></div>
   <?php
-    $isPaystack = ($payment['gateway'] ?? '') === 'paystack';
-    $methodLabel = $isPaystack
-      ? 'Paystack' . (!empty($payment['channel']) ? ' (' . ucwords(str_replace('_',' ',$payment['channel'])) . ')' : '')
-      : ($payment['payment_method'] === 'manual' ? 'Manual M-Pesa' : 'M-Pesa STK Push');
-    $refLabel = $isPaystack ? 'Paystack Reference' : ($payment['payment_method'] === 'manual' ? 'Transaction Code' : 'M-Pesa Receipt');
-    $refValue = $isPaystack ? ($payment['reference'] ?? '') : ($payment['mpesa_receipt_number'] ?? '');
+    [$methodLabel, $refLabel, $refValue] = payment_method_info($payment);
   ?>
   <div class="form-row">
     <div><small style="color:var(--color-text-faint);text-transform:uppercase;">Amount</small><p><?= money($payment['amount']) ?></p></div>

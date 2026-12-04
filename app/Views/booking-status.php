@@ -22,10 +22,21 @@
         <div class="booking-quote-panel"><strong><i class="fa-solid fa-file-invoice"></i> Quotation in progress</strong><span>We will send the price for your trip shortly. Payment opens here once your quote is ready.</span></div>
       <?php elseif($balance>0): ?>
         <p>Your current outstanding balance is <strong><?= money($balance) ?></strong>.</p>
-        <?php if($paystackEnabled && $nextPayment > 0): ?>
+        <?php if($mpesaEnabled && $nextPayment > 0 && !in_array($booking['status'], ['completed','cancelled'], true)): ?>
           <small class="payment-next-step"><?= $nextPaymentPurpose === 'balance' ? 'Your deposit is covered. Pay the remaining balance to complete the rental.' : 'Pay the required deposit to secure your reservation.' ?></small>
+          <?php view('partials/mpesa-pay', [
+              'payUrl' => base_url('book/' . (int)$booking['id'] . '/pay'),
+              'amount' => $nextPayment,
+              'buttonLabel' => $nextPaymentPurpose === 'balance' ? 'Pay balance' : 'Pay deposit',
+              'phone' => (string)$booking['phone'],
+              'publicToken' => $publicToken,
+          ]); ?>
+        <?php else: ?>
+          <div class="payment-result payment-result-pending">
+            <span class="payment-result-icon"><i class="fa-solid fa-clock"></i></span>
+            <div><strong>Online payment temporarily unavailable</strong><span>Please contact us and we will help you pay.</span></div>
+          </div>
         <?php endif; ?>
-        <a class="btn btn-primary" href="<?= base_url('book/confirmation?id='.(int)$booking['id'].'&token='.rawurlencode($publicToken)) ?>"><?= $paystackEnabled ? ($nextPaymentPurpose === 'balance' ? 'Pay Balance' : 'Pay Deposit') : 'Open Payment Options' ?></a>
       <?php else: ?>
         <div class="empty-state"><i class="fa-solid fa-circle-check"></i><strong>Payment complete</strong><span>Your recorded payments cover the current booking total.</span></div>
       <?php endif; ?>

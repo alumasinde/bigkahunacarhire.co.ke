@@ -94,13 +94,14 @@ try {
     check($mpesa->normalizePhone('254712345678') === '254712345678', 'Phone: 254 format is unchanged');
 
     // ---------------------------------------------------------------
-    // 2. Paystack webhook signature
+    // 2. Kopo Kopo callback signature (HMAC-SHA256 with the API key)
     // ---------------------------------------------------------------
-    $paystack = new PaystackClient('sk_test_regression_only', 'https://api.paystack.co');
-    $body = '{"event":"charge.success","data":{"reference":"TSTQA1"}}';
-    check($paystack->isValidWebhookSignature($body, hash_hmac('sha512', $body, 'sk_test_regression_only')), 'Paystack: valid webhook signature accepted');
-    check(!$paystack->isValidWebhookSignature($body, hash_hmac('sha512', $body, 'wrong_key')), 'Paystack: forged webhook signature rejected');
-    check(!$paystack->isValidWebhookSignature($body, ''), 'Paystack: empty webhook signature rejected');
+    $body = '{"data":{"id":"tstqa-1234-5678","type":"incoming_payment"}}';
+    check(KopoKopoService::verifySignature($body, hash_hmac('sha256', $body, 'k2_regression_key'), 'k2_regression_key'), 'Kopo Kopo: valid callback signature accepted');
+    check(!KopoKopoService::verifySignature($body, hash_hmac('sha256', $body, 'wrong_key'), 'k2_regression_key'), 'Kopo Kopo: forged callback signature rejected');
+    check(!KopoKopoService::verifySignature($body, '', 'k2_regression_key'), 'Kopo Kopo: empty callback signature rejected');
+    check(!KopoKopoService::verifySignature($body, hash_hmac('sha256', $body, ''), ''), 'Kopo Kopo: no API key means no callback is trusted');
+    check(KopoKopoService::formatPhone('0712 345 678') === '+254712345678', 'Kopo Kopo: phone sent as +254 format');
 
     // ---------------------------------------------------------------
     // 3. Booking creation, availability and conflict handling
@@ -195,21 +196,24 @@ try {
 
         $payRef = 'TSTQAPAY' . strtoupper(bin2hex(random_bytes(3)));
         $deposit = round($expectedTotal * 0.3, 2);
-        $paymentService->createPaystack($createdBookingId, '254700000001', 'tstqa.booking@example.com', $deposit, $payRef, 'deposit');
+        $paymentId = $paymentService->createKopoKopo($createdBookingId, '254700000001', 'tstqa.booking@example.com', $deposit, $payRef, 'deposit');
         $paymentRow = $paymentService->findByReference($payRef);
-        check($paymentRow !== null && $paymentRow['status'] === 'pending', 'Payment: Paystack intent is stored as pending');
-        check($paymentService->attachPaystackInitialization($payRef, 'qa_access_code', 'https://checkout.paystack.com/qa'), 'Payment: checkout initialization is attached');
-        $attached = $paymentService->findByReference($payRef);
-        check(($attached['authorization_url'] ?? '') === 'https://checkout.paystack.com/qa', 'Payment: authorization URL is readable back');
-        check($paymentService->markPaystackCompleted($payRef, 'card', ['id' => 123456, 'gateway_response' => 'Successful'], '{"event":"charge.success"}'), 'Payment: verified Paystack charge marks payment completed');
+        check($paymentRow !== null && $paymentRow['status'] === 'pending' && $paymentRow['gateway'] === 'kopokopo', 'Payment: Kopo Kopo prompt is stored as pending');
+        $k2Id = strtolower('tstqa-' . bin2hex(random_bytes(8)));
+        check($paymentService->attachKopoKopoId($paymentId, $k2Id), 'Payment: Kopo Kopo payment id is attached');
+        check(($paymentService->findByCheckoutId($k2Id)['id'] ?? 0) == $paymentId, 'Payment: payment is found by its Kopo Kopo id');
+        check($paymentService->latestPendingKopoKopoForBooking($createdBookingId) !== null, 'Payment: pending prompt is visible for the double-prompt guard');
+        check($paymentService->markCompleted($k2Id, 'TSTQARCPT1', 'Paid', '{}'), 'Payment: successful M-Pesa payment marks payment completed');
         check(abs($paymentService->completedTotalForBooking($createdBookingId) - $deposit) < 0.01, 'Payment: completed total reflects the deposit');
-        check(!$paymentService->markPaystackCompleted($payRef, 'card', ['id' => 123456], '{}'), 'Payment: duplicate completion callback is ignored');
+        check(!$paymentService->markCompleted($k2Id, 'TSTQARCPT1', 'Paid', '{}'), 'Payment: duplicate completion callback is ignored');
+        check(!$paymentService->markFailed($k2Id, 'K2_FAILED', 'Late failure', '{}'), 'Payment: a late failure cannot undo a completed payment');
 
         $failedRef = $payRef . 'F';
-        $paymentService->createPaystack($createdBookingId, '254700000001', 'tstqa.booking@example.com', 500, $failedRef, 'other');
-        check($paymentService->markPaystackFailed($failedRef, 'failed', 'Declined', '{}'), 'Payment: failed Paystack charge is recorded');
+        $failedId = $paymentService->createKopoKopo($createdBookingId, '254700000001', 'tstqa.booking@example.com', 500, $failedRef, 'other');
+        $paymentService->attachKopoKopoId($failedId, $k2Id . 'f');
+        check($paymentService->markFailed($k2Id . 'f', 'K2_FAILED', 'Request cancelled by user', '{}'), 'Payment: failed M-Pesa payment is recorded');
         $failedRow = $paymentService->findByReference($failedRef);
-        check($failedRow['status'] === 'failed', 'Payment: failed Paystack charge keeps failed status');
+        check($failedRow['status'] === 'failed', 'Payment: failed M-Pesa payment keeps failed status');
         check(abs($paymentService->completedTotalForBooking($createdBookingId) - $deposit) < 0.01, 'Payment: failed charge does not change the completed total');
 
         $paymentSearch = $paymentService->searchAdmin(['q' => $payRef]);

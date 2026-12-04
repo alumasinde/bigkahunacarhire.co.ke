@@ -5,12 +5,10 @@ declare(strict_types=1);
  * Release-time gateway connectivity check.
  *
  * Confirms the configured payment credentials actually work, without
- * moving money: Paystack runs an initialize + verify against its API
- * (test mode by default) and M-Pesa requests a Daraja OAuth token.
+ * moving money: Kopo Kopo and M-Pesa Daraja each log in (OAuth token).
  *
  * Guard rails:
- *   - Live Paystack keys are refused unless --force is passed.
- *   - Production M-Pesa is refused unless --force is passed.
+ *   - Production Daraja credentials are refused unless --force is passed.
  *
  *   php bin/check-gateways.php
  */
@@ -37,44 +35,37 @@ $failed = false;
 
 echo "Gateway check — " . strtoupper(APP_ENV) . " environment\n";
 
-// --- Paystack -------------------------------------------------------
-$paystackKey = PAYSTACK_SECRET_KEY;
-if ($paystackKey === '') {
-    echo "SKIP  Paystack: PAYSTACK_SECRET_KEY is not set\n";
-} elseif (!str_starts_with($paystackKey, 'sk_test_') && !$force) {
-    echo "REFUSED Paystack: a live secret key is configured. Pass --force to test it.\n";
-    $failed = true;
+// --- Kopo Kopo (M-Pesa STK Push) ----------------------------------
+if (!KopoKopoService::configured()) {
+    echo "SKIP  Kopo Kopo: KOPOKOPO_CLIENT_ID / CLIENT_SECRET / API_KEY / TILL_NUMBER not all set
+";
 } else {
     try {
-        $client = new PaystackClient();
-        $reference = 'GATEWAYCHECK-' . date('YmdHis') . '-' . bin2hex(random_bytes(3));
-        $init = $client->initialize(
-            'gateway-check@example.com',
-            10000,
-            $reference,
-            base_url('book'),
-            ['source' => 'gateway-check']
-        );
-
-        if (empty($init['authorization_url'])) {
-            throw new RuntimeException('initialize returned no authorization_url');
+        // Logging in moves no money, so live keys are fine to check.
+        (new KopoKopoService())->testConnection();
+        echo 'OK    Kopo Kopo login works (' . (KopoKopoService::isSandbox() ? 'sandbox' : 'live') . ', ' . KOPOKOPO_BASE_URL . ")
+";
+        echo '      Callback URL: ' . KOPOKOPO_CALLBACK_URL . "
+";
+        if (APP_ENV === 'production' && KopoKopoService::isSandbox()) {
+            echo "WARN  Kopo Kopo is on the sandbox while APP_ENV=production.
+";
         }
-        echo "OK    Paystack initialize accepted (test reference created)\n";
-
-        $verify = $client->verify($reference);
-        $status = (string)($verify['status'] ?? 'unknown');
-        if (!in_array($status, ['abandoned', 'pending', 'failed', 'success', 'ongoing'], true)) {
-            throw new RuntimeException('verify returned unexpected status: ' . $status);
+        if (!str_starts_with(KOPOKOPO_CALLBACK_URL, 'https://')) {
+            echo "WARN  KOPOKOPO_CALLBACK_URL is not https; Kopo Kopo cannot reach it.
+";
         }
-        echo "OK    Paystack verify works (transaction status: {$status})\n";
     } catch (Throwable $e) {
-        echo 'FAIL  Paystack: ' . $e->getMessage() . "\n";
+        echo 'FAIL  Kopo Kopo: ' . $e->getMessage() . "
+";
         $failed = true;
     }
 }
 
-// --- M-Pesa ---------------------------------------------------------
-if (MPESA_CONSUMER_KEY === '' || MPESA_CONSUMER_SECRET === '') {
+// --- M-Pesa Daraja (fallback, only if switched on) -------------------
+if (setting('mpesa', 'stk_enabled', '0') !== '1' || setting('mpesa', 'enabled', '0') !== '1') {
+    echo "SKIP  M-Pesa Daraja: switched off (Kopo Kopo is used instead)\n";
+} elseif (MPESA_CONSUMER_KEY === '' || MPESA_CONSUMER_SECRET === '') {
     echo "SKIP  M-Pesa: consumer key/secret not configured\n";
 } elseif (MPESA_ENV === 'production' && !$force) {
     echo "REFUSED M-Pesa: production credentials. Pass --force to test them.\n";

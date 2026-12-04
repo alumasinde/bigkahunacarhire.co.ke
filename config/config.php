@@ -71,16 +71,18 @@ define('MPESA_BASE_URL', MPESA_ENV === 'production'
     : 'https://sandbox.safaricom.co.ke');
 
 // ---------------------------------------------------------------
-// Paystack — online payments (M-PESA, cards and other enabled channels)
-// Secret key stays in .env and is never exposed to the browser.
+// Kopo Kopo K2 Connect — M-Pesa STK Push to the customer's phone.
+// Every key stays in .env and is never sent to the browser.
+// KOPOKOPO_BASE_URL: sandbox by default. For live payments set it to the
+// production API address Kopo Kopo gives you with your live app keys.
 // ---------------------------------------------------------------
-define('PAYSTACK_BASE_URL', env('PAYSTACK_BASE_URL', 'https://api.paystack.co'));
-define('PAYSTACK_SECRET_KEY', env('PAYSTACK_SECRET_KEY', ''));
-define('PAYSTACK_PUBLIC_KEY', env('PAYSTACK_PUBLIC_KEY', ''));
-define('PAYSTACK_CURRENCY', env('PAYSTACK_CURRENCY', 'KES'));
-define('PAYSTACK_CALLBACK_URL', env('PAYSTACK_CALLBACK_URL', APP_URL . '/payments/paystack/callback'));
-define('PAYSTACK_WEBHOOK_URL', env('PAYSTACK_WEBHOOK_URL', APP_URL . '/payments/paystack/webhook'));
-define('PAYSTACK_ENABLED', env('PAYSTACK_ENABLED', '1') === '1');
+define('KOPOKOPO_ENV', env('KOPOKOPO_ENV', 'sandbox'));
+define('KOPOKOPO_CLIENT_ID', env('KOPOKOPO_CLIENT_ID', ''));
+define('KOPOKOPO_CLIENT_SECRET', env('KOPOKOPO_CLIENT_SECRET', ''));
+define('KOPOKOPO_API_KEY', env('KOPOKOPO_API_KEY', ''));
+define('KOPOKOPO_TILL_NUMBER', env('KOPOKOPO_TILL_NUMBER', ''));
+define('KOPOKOPO_BASE_URL', rtrim(env('KOPOKOPO_BASE_URL', '') ?: 'https://sandbox.kopokopo.com', '/'));
+define('KOPOKOPO_CALLBACK_URL', env('KOPOKOPO_CALLBACK_URL', '') ?: APP_URL . '/payments/kopokopo/callback');
 
 // ---------------------------------------------------------------
 // External Reviews — Google Business Profile + Tripadvisor

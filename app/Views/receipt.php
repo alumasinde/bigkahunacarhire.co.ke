@@ -19,19 +19,8 @@ $siteAddress = setting('general', 'address');
 $gateway = strtolower((string)($payment['gateway'] ?? ''));
 $method  = (string)($payment['payment_method'] ?? '');
 
-if ($gateway === 'paystack') {
-    $methodLabel = 'Paystack (' . ucwords(str_replace('_', ' ', (string)($payment['channel'] ?? 'online'))) . ')';
-    $refLabel    = 'Paystack Reference';
-    $refValue    = (string)($payment['reference'] ?: '—');
-} elseif ($method === 'manual') {
-    $methodLabel = 'Manual M-Pesa';
-    $refLabel    = 'M-Pesa Transaction Code';
-    $refValue    = (string)($payment['mpesa_receipt_number'] ?: '—');
-} else {
-    $methodLabel = 'M-Pesa STK Push';
-    $refLabel    = 'M-Pesa Receipt Number';
-    $refValue    = (string)($payment['mpesa_receipt_number'] ?: '—');
-}
+[$methodLabel, $refLabel, $refValue] = payment_method_info($payment);
+$refValue = $refValue !== '' ? $refValue : '—';
 
 $paidAt = $payment['manual_verified_at'] ?? $payment['updated_at'] ?? $payment['created_at'] ?? null;
 $totalPrice   = (float)$booking['total_price'];

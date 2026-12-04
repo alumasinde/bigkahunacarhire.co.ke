@@ -173,7 +173,7 @@
       <label class="purge-option">
         <input type="checkbox" name="datasets[]" value="payments">
         <h3><i class="fa-solid fa-credit-card"></i> Payments only</h3>
-        <p>Deletes payment records while keeping the booking records. Useful when resetting Paystack/M-Pesa test transactions.</p>
+        <p>Deletes payment records while keeping the booking records. Useful when resetting M-Pesa test transactions.</p>
         <span class="purge-count"><?= number_format((int)$counts['payments']) ?> payments</span>
       </label>
 

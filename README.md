@@ -29,7 +29,7 @@ bin/migrate.php       Migration runner — tracks what's applied, runs what's ne
 bin/seed.php          Idempotent re-seed of roles, permissions, settings, sample cars
 bin/backup.php        Database + uploaded-media backup with retention
 bin/release-verify.php  Full pre-release gate (audits, tests, a11y)
-bin/check-gateways.php  Paystack / M-Pesa credential connectivity check
+bin/check-gateways.php  Kopo Kopo / M-Pesa credential connectivity check
 bin/a11y-audit.js     axe-core accessibility audit (needs a running server)
 public_html/          Web root — index.php front controller, assets/, .htaccess
 ```
@@ -301,7 +301,7 @@ One command runs every gate before deploying:
 
 ```bash
 php bin/release-verify.php                 # static audit, tests, CSS freshness, axe audit
-php bin/release-verify.php --gateways      # also check Paystack / M-Pesa credentials
+php bin/release-verify.php --gateways      # also check Kopo Kopo / M-Pesa credentials
 php bin/release-verify.php --base=https://staging.example.com
 ```
 
@@ -352,21 +352,46 @@ with `gunzip -c db-*.sql.gz | mysql -u USER -p DB_NAME`.
   directly affect how easily customers can find and trust the site.
 - Email/SMS notifications on new bookings/payments aren't wired up —
   currently bookings and payments just land in the admin panel and DB.
-## Paystack InlineJS Popup V2
+## M-Pesa payments (Kopo Kopo K2 Connect)
 
-The online booking deposit payment uses Paystack server-side transaction initialization plus InlineJS V2 `resumeTransaction(access_code)`. The secret key stays on the server; the browser receives only the transaction access code. Paystack webhook/callback verification remains responsible for confirming payment before a booking is marked confirmed.
+Customers pay by **M-Pesa STK Push** through Kopo Kopo. Paystack has been
+removed (old Paystack payments stay in the database and show as
+"Paystack (old)").
 
-### Migration
+How it works:
 
-If migrations 001-013 are already applied, run `database/014_paystack_resume_transaction.sql`.
+1. The customer types their M-Pesa number and taps Pay (booking
+   confirmation page, booking link, customer account). Staff can send the
+   balance prompt from the Handover screen.
+2. The server asks Kopo Kopo to send the PIN prompt
+   (`POST {KOPOKOPO_BASE_URL}/api/v2/incoming_payments`).
+3. Kopo Kopo posts the result to `/payments/kopokopo/callback`. The
+   `X-KopoKopo-Signature` header (HMAC-SHA256 of the body with
+   `KOPOKOPO_API_KEY`) is checked, the payment is re-read from Kopo Kopo,
+   and only a success with the right amount, currency and till completes it.
+4. The payment page polls `/payments/{id}/status`, which also asks Kopo Kopo
+   directly if the callback is late, so the page updates either way.
 
-### Paystack URLs
+Files: `app/Services/KopoKopoService.php`, `app/Controllers/PaymentController.php`,
+`app/Views/partials/mpesa-pay.php`, `public_html/assets/js/mpesa-pay.js`,
+migration `database/033_kopokopo_payments.sql`.
 
-- Callback: `https://bigkahunacarhire.co.ke/payments/paystack/callback`
-- Webhook: `https://bigkahunacarhire.co.ke/payments/paystack/webhook`
-- InlineJS V2 CDN: `https://js.paystack.co/v2/inline.js`
+### Go-live checklist
 
-
+1. Test first with a Kopo Kopo **sandbox** account (https://sandbox.kopokopo.com):
+   create an application, put its keys in `.env` (see `.env.example`),
+   then run `php bin/check-gateways.php` and make a test booking.
+2. For live payments: in your live Kopo Kopo account create an application
+   and copy the **Client ID, Client Secret and API Key**, plus your **till
+   number**. Set in `.env`:
+   `KOPOKOPO_ENV=production`, `KOPOKOPO_BASE_URL=` (the live API address
+   from Kopo Kopo; confirm it with their support), the keys and till.
+3. Callback URL: `https://bigkahunacarhire.co.ke/payments/kopokopo/callback`
+   (built automatically from `APP_URL`; it must be reachable over https).
+4. Run `php bin/migrate.php` (moves the deposit % to the new settings) and
+   `php bin/check-gateways.php` on the server.
+5. Admin → Settings → Payments shows which keys are set and lets you set
+   the deposit percentage or switch M-Pesa payments off.
 
 ## Phase 4
 See `PHASE4_WHATSAPP.md` for the WhatsApp inbox, webhook, reminder job and Meta setup.

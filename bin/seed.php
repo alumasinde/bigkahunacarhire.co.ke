@@ -132,11 +132,9 @@ $settings = [
     ['legal', 'terms_and_conditions', $legalTerms],
     ['legal', 'damage_disclaimer', 'I understand that I am fully responsible for any damage, loss, or theft of the vehicle during my rental period, and I agree to cover the full repair, replacement, or insurance excess cost for any such damage.'],
 
-    ['paystack', 'enabled', '1'],
-    ['paystack', 'deposit_percentage', '30'],
-    ['paystack', 'display_label', 'Pay securely'],
-    ['paystack', 'checkout_description', 'Pay your booking deposit securely using the payment methods available through Paystack.'],
-    ['paystack', 'channels', 'card,mobile_money,bank_transfer'],
+    ['payments', 'enabled', '1'],
+    ['payments', 'deposit_percentage', '30'],
+    ['payments', 'checkout_description', 'Pay with M-Pesa: we send a payment prompt to your phone and you enter your M-Pesa PIN to confirm.'],
 
     ['mpesa', 'enabled', '0'],
     ['mpesa', 'stk_enabled', '0'],

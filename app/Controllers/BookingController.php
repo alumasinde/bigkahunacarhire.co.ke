@@ -294,7 +294,7 @@ final class BookingController
         $payment=PaymentService::make()->latestForBooking((int)$booking['id']);
         $paid=PaymentService::make()->completedTotalForBooking((int)$booking['id']);
         $balance=max(0,round((float)$booking['total_price']-$paid,2));
-        $depositPct=max(1,min(100,(float)setting('paystack','deposit_percentage','30')));
+        $depositPct=max(1,min(100,(float)setting('payments','deposit_percentage','30')));
         $depositTarget=round((float)$booking['total_price']*($depositPct/100),2);
         $nextPayment=max(0,round(min($balance,max(0,$depositTarget-$paid)),2));
         $nextPaymentPurpose=$nextPayment>0 ? 'deposit' : ($balance>0 ? 'balance' : 'paid');
@@ -303,7 +303,7 @@ final class BookingController
             'seo'=>array_merge(seo_for('booking'),['robots'=>'noindex,nofollow','title'=>'Booking '.$booking['booking_ref'].' | '.setting('general','site_name')]),
             'booking'=>$booking,'payment'=>$payment,'paid'=>$paid,'balance'=>$balance,
             'publicToken'=>$token,
-            'paystackEnabled'=>PAYSTACK_ENABLED && PAYSTACK_SECRET_KEY!=='' && setting('paystack','enabled','1')==='1',
+            'mpesaEnabled'=>PaymentController::promptAvailable(),
             'depositPct'=>$depositPct,'depositTarget'=>$depositTarget,'nextPayment'=>$nextPayment,'nextPaymentPurpose'=>$nextPaymentPurpose,
         ]);
     }
@@ -327,16 +327,13 @@ final class BookingController
         view('booking-confirmation', [
             'seo'          => array_merge(seo_for('booking'), ['robots' => 'noindex, nofollow']),
             'booking'      => $booking,
-            'paystackEnabled' => PAYSTACK_ENABLED
-                && PAYSTACK_SECRET_KEY !== ''
-                && setting('paystack', 'enabled', '1') === '1',
-            'paystackLabel' => setting('paystack', 'display_label', 'Pay securely'),
-            'paystackDescription' => setting(
-                'paystack',
+            'mpesaEnabled' => PaymentController::promptAvailable(),
+            'mpesaDescription' => setting(
+                'payments',
                 'checkout_description',
-                'Pay your booking deposit securely using the payment methods available through Paystack.'
+                'Pay with M-Pesa: we send a payment prompt to your phone and you enter your M-Pesa PIN to confirm.'
             ),
-            'depositPct'   => max(1, min(100, (float) setting('paystack', 'deposit_percentage', '30'))),
+            'depositPct'   => max(1, min(100, (float) setting('payments', 'deposit_percentage', '30'))),
             'payment' => $booking ? PaymentService::make()->latestForBooking($bookingId) : null,
             'publicToken' => $publicToken !== '' ? $publicToken : (($bookingId === (int)($_SESSION['last_booking_id'] ?? 0)) ? (string)($_SESSION['last_booking_token'] ?? '') : ''),
         ]);

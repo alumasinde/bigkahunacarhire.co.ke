@@ -383,3 +383,27 @@ function upload_limits(): array
         'count' => (int) ini_get('max_file_uploads'),
     ];
 }
+
+/**
+ * How a payment row is described on receipts, emails and admin screens.
+ * Returns [method label, reference label, reference value].
+ * Old Paystack rows (before the switch to Kopo Kopo) keep their reference.
+ *
+ * @return array{0:string,1:string,2:string}
+ */
+function payment_method_info(array $payment): array
+{
+    $gateway = strtolower((string)($payment['gateway'] ?? ''));
+    $receipt = (string)($payment['mpesa_receipt_number'] ?? '');
+
+    if ($gateway === 'paystack') {
+        return ['Paystack (old)', 'Paystack reference', (string)($payment['reference'] ?? '')];
+    }
+    if ($gateway === 'kopokopo') {
+        return ['M-Pesa', 'M-Pesa receipt', $receipt];
+    }
+    if (($payment['payment_method'] ?? '') === 'manual') {
+        return ['Manual M-Pesa', 'M-Pesa transaction code', $receipt];
+    }
+    return ['M-Pesa STK Push', 'M-Pesa receipt', $receipt];
+}

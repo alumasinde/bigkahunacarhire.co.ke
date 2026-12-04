@@ -62,9 +62,10 @@ $paymentService = file_get_contents($root . '/app/Services/PaymentService.php') 
 assert_true(str_contains($paymentService, 'AND status = "pending"'), 'M-Pesa completion is idempotent');
 assert_true(str_contains($paymentService, 'WHERE checkout_request_id = :cid AND status = "pending"'), 'Failed M-Pesa callback cannot overwrite a completed payment');
 assert_true(str_contains($paymentController, 'callbackAmount'), 'M-Pesa callback validates callback amount');
-assert_true(str_contains($paymentController, "payment_purpose"), 'Paystack payments retain deposit/balance purpose');
-assert_true(str_contains($paymentController, "currency_mismatch"), 'Paystack currency is verified server-side');
-assert_true(str_contains($paymentController, "amount_mismatch"), 'Paystack amount is verified server-side');
+assert_true(str_contains($paymentController, "createKopoKopo(\$bookingId, \$normalized, \$email, \$amount, \$reference, \$purpose)"), 'Kopo Kopo payments retain deposit/balance purpose');
+assert_true(str_contains($paymentController, "verifySignature"), 'Kopo Kopo callback signature is verified');
+assert_true(str_contains($paymentController, "\$currency !== 'KES'"), 'Kopo Kopo currency is verified server-side');
+assert_true(str_contains($paymentController, "abs(\$amount - (float)\$payment['amount'])"), 'Kopo Kopo amount is verified server-side');
 
 // 6. Guest/public token payment flow.
 $bookingController = file_get_contents($root . '/app/Controllers/BookingController.php') ?: '';
@@ -72,8 +73,11 @@ $bookingStatus = file_get_contents($root . '/app/Views/booking-status.php') ?: '
 $bookingConfirmation = file_get_contents($root . '/app/Views/booking-confirmation.php') ?: '';
 assert_true(str_contains($bookingService, 'verifyPublicTokenForBooking'), 'Secure guest token verification exists');
 assert_true(str_contains($bookingController, "\$_GET['token']"), 'Confirmation accepts secure guest token');
-assert_true(str_contains($bookingStatus, '&token='), 'Booking tracker carries token into payment options');
-assert_true(str_contains($bookingConfirmation, 'public_token'), 'Payment initialization carries public token');
+$mpesaPartial = file_get_contents($root . '/app/Views/partials/mpesa-pay.php') ?: '';
+$mpesaJs = file_get_contents($root . '/public_html/assets/js/mpesa-pay.js') ?: '';
+assert_true(str_contains($bookingStatus, "'publicToken' => $publicToken"), 'Booking tracker passes the token to the M-Pesa payment box');
+assert_true(str_contains($bookingConfirmation, "'publicToken' =>"), 'Confirmation passes the token to the M-Pesa payment box');
+assert_true(str_contains($mpesaPartial, 'data-public-token') && str_contains($mpesaJs, 'public_token'), 'Payment initialization and status checks carry the public token');
 assert_true(str_contains($paymentController, 'bookingOwnedOrToken'), 'Payment endpoints accept secure guest token');
 
 // 7. WhatsApp webhook and inbox reliability.

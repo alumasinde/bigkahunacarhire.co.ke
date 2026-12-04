@@ -99,17 +99,14 @@ final class NotificationService
     }
 
     /**
-     * Resolves a human-readable method label and reference field for a
-     * payment row, since Paystack payments never populate
-     * mpesa_receipt_number and shouldn't be described as "M-Pesa".
+     * Human-readable method label and reference for a payment row.
      *
      * @return array{0:string,1:string,2:string}
      */
     private function paymentReceiptFields(array $payment): array
     {
         if (($payment['gateway'] ?? '') === 'paystack') {
-            $channel = !empty($payment['channel']) ? ucwords(str_replace('_', ' ', (string)$payment['channel'])) : 'online';
-            return ["Paystack ({$channel})", 'reference', (string)($payment['reference'] ?? '')];
+            return ['Paystack', 'reference', (string)($payment['reference'] ?? '')];
         }
 
         $label = ($payment['payment_method'] ?? '') === 'manual' ? 'manual M-Pesa' : 'M-Pesa';
@@ -261,7 +258,7 @@ final class NotificationService
      */
     public function notifyUnfinishedBooking(array $booking, string $bookingUrl): void
     {
-        $depositPct = max(1, min(100, (float) setting('paystack', 'deposit_percentage', '30')));
+        $depositPct = max(1, min(100, (float) setting('payments', 'deposit_percentage', '30')));
         $deposit = round((float)$booking['total_price'] * $depositPct / 100, 2);
         $html = $this->wrapEmail(
             "Hi " . e($booking['first_name']) . ",",

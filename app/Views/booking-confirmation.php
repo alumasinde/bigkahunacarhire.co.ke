@@ -57,7 +57,7 @@
         </div>
         <?php if ($paymentCompleted && !empty($payment['reference'])): ?>
           <div class="payment-reference payment-reference-light">
-            <span>Payment reference</span><strong><?= e($payment['reference']) ?></strong>
+            <span><?= !empty($payment['mpesa_receipt_number']) ? 'M-Pesa receipt' : 'Payment reference' ?></span><strong><?= e($payment['mpesa_receipt_number'] ?: $payment['reference']) ?></strong>
           </div>
         <?php endif; ?>
         <?php if ($paymentCompleted): ?>
@@ -66,7 +66,7 @@
           </a>
         <?php endif; ?>
 
-      <?php elseif ($paystackEnabled): ?>
+      <?php elseif ($mpesaEnabled): ?>
         <?php if ($paidAmount > 0): ?>
           <div class="payment-state payment-state-success payment-state-partial">
             <i class="fa-solid fa-circle-check"></i>
@@ -76,41 +76,21 @@
             </div>
           </div>
         <?php endif; ?>
-        <div class="payment-card payment-card-paystack">
-          <div class="payment-card-header">
-            <span class="payment-icon"><i class="fa-solid fa-credit-card"></i></span>
-            <div>
-              <span class="section-eyebrow">SECURE ONLINE PAYMENT</span>
-              <h2><?= e($paymentLabel) ?> · <?= money($nextPaymentAmount) ?></h2>
-              <p>Your booking is <?= e(ucfirst((string)$booking['status'])) ?>. Pay the amount below to secure/complete your rental. Current balance: <strong><?= money($balance) ?></strong>.</p>
-            </div>
+        <?php if ($payment && ($payment['status'] ?? '') === 'failed' && !in_array($payment['result_code'] ?? '', ['superseded', 'NOT_SENT'], true)): ?>
+          <div class="payment-result payment-result-failed">
+            <span class="payment-result-icon"><i class="fa-solid fa-circle-exclamation"></i></span>
+            <div><strong>Last payment attempt not completed</strong><span>You can send the M-Pesa prompt again below.</span></div>
           </div>
-
-          <div class="payment-paystack-intro">
-            <div class="payment-paystack-brand">
-              <span class="payment-paystack-lock"><i class="fa-solid fa-shield-halved"></i></span>
-              <div><strong><?= e($paystackLabel) ?></strong><span>Powered by Paystack</span></div>
-            </div>
-            <p><?= e($paystackDescription) ?></p>
-          </div>
-
-          <button id="paystack-pay-btn" type="button" class="btn btn-primary btn-block payment-pay-btn">
-            <i class="fa-solid fa-lock"></i> <?= e($paymentLabel) ?> <?= money($nextPaymentAmount) ?> securely
-          </button>
-          <p id="paystack-error" class="field-error" hidden></p>
-
-          <div id="paystack-waiting" class="payment-waiting payment-inline-state" hidden aria-live="polite">
-            <i class="fa-solid fa-spinner fa-spin"></i>
-            <strong>Opening secure checkout…</strong>
-            <span>The payment window will open automatically.</span>
-          </div>
-
-          <div class="payment-trust-row">
-            <span><i class="fa-solid fa-shield-halved"></i> Secure</span>
-            <span><i class="fa-solid fa-bolt"></i> Fast</span>
-            <span><i class="fa-solid fa-credit-card"></i> Multiple methods</span>
-          </div>
-        </div>
+        <?php endif; ?>
+        <?php view('partials/mpesa-pay', [
+            'payUrl' => base_url('book/' . (int)$booking['id'] . '/pay'),
+            'amount' => $nextPaymentAmount,
+            'buttonLabel' => $paymentLabel,
+            'phone' => (string)$booking['phone'],
+            'publicToken' => $publicToken ?? '',
+            'title' => $paymentLabel . ' · ' . money(ceil($nextPaymentAmount - 0.009)),
+            'intro' => e($mpesaDescription) . ' Current balance: <strong>' . money($balance) . '</strong>.',
+        ]); ?>
 
       <?php else: ?>
         <div class="payment-state payment-state-pending">
@@ -143,96 +123,17 @@
   </div>
 </section>
 
-<?php if ($booking && $paystackEnabled && !booking_quote_pending($booking)): ?>
-<script src="https://js.paystack.co/v2/inline.js"></script>
+<?php if ($booking && $mpesaEnabled && !booking_quote_pending($booking)): ?>
 <script>
-(function(){
-  var base=<?= json_encode(base_url('')) ?>;
-  var bookingId=<?= (int)$booking['id'] ?>;
-  var csrf=<?= json_encode(csrf_token()) ?>;
-  var btn=document.getElementById('paystack-pay-btn');
-  if(!btn) return;
-  var errorEl=document.getElementById('paystack-error');
-  var waiting=document.getElementById('paystack-waiting');
-  var amountLabel=<?= json_encode($paymentLabel . ' ' . money($nextPaymentAmount) . ' with Paystack') ?>;
-  var gaCurrency=<?= json_encode(setting('general','currency','KES')) ?>;
-  var gaPaymentValue=<?= json_encode((float)$nextPaymentAmount) ?>;
-  var gaPaymentItem={item_id:<?= json_encode((string)$booking['car_id']) ?>,item_name:<?= json_encode((string)$booking['car_name']) ?>,item_category:'car_rental',price:<?= json_encode((float)$booking['total_price']) ?>,quantity:1};
-  var original='<i class="fa-solid fa-lock"></i> '+amountLabel;
-
-  function reset(){
-    document.body.classList.remove('paystack-checkout-active');
-    btn.disabled=false;
-    btn.innerHTML=original;
-    if(waiting) waiting.hidden=true;
-  }
-  function error(msg){
-    reset();
-    if(errorEl){ errorEl.textContent=msg; errorEl.hidden=false; }
-  }
-  function verify(reference, attempts){
-    fetch(base+'payments/paystack/status/'+encodeURIComponent(reference)+'?public_token='+encodeURIComponent(<?= json_encode($publicToken ?? '') ?>), {headers:{'Accept':'application/json'}})
-      .then(function(r){return r.json().then(function(d){return d;});})
-      .then(function(d){
-        if(d.status==='completed'){
-          if(waiting){waiting.hidden=false;waiting.innerHTML='<i class="fa-solid fa-circle-check"></i><strong>Payment confirmed</strong><span>Updating your booking…</span>';}
-          setTimeout(function(){window.location.reload();},500);
-          return;
-        }
-        if(attempts<=0){
-          document.body.classList.remove('paystack-checkout-active');
-          btn.disabled=false;
-          btn.innerHTML='<i class="fa-solid fa-rotate"></i> Try payment again';
-          if(waiting){waiting.hidden=false;waiting.innerHTML='<i class="fa-solid fa-clock"></i><strong>Payment is still being confirmed</strong><span>You can check again shortly. Your booking will update automatically after confirmation.</span>';}
-          return;
-        }
-        var delay = attempts >= 6 ? 750 : 1500;
-        setTimeout(function(){verify(reference,attempts-1);},delay);
-      })
-      .catch(function(){
-        if(attempts>0){setTimeout(function(){verify(reference,attempts-1);},2000);return;}
-        btn.disabled=false;btn.innerHTML='<i class="fa-solid fa-rotate"></i> Try payment again';
-        if(waiting){waiting.hidden=false;waiting.innerHTML='<i class="fa-solid fa-clock"></i><strong>Confirmation is taking longer</strong><span>Please check the payment status again in a moment.</span>';}
-      });
-  }
-  function openCheckout(accessCode, reference){
-    if(typeof PaystackPop==='undefined') throw new Error('Paystack checkout could not be loaded. Please check your internet connection.');
-    var popup=new PaystackPop();
-    document.body.classList.add('paystack-checkout-active');
-    popup.resumeTransaction(accessCode,{
-      onLoad:function(){
-        // The real Paystack overlay is now visible. Do not keep a second
-        // loader on the page that forces the customer to scroll.
-        if(waiting) waiting.hidden=true;
-        btn.disabled=true;
-        btn.innerHTML='<i class="fa-solid fa-shield-halved"></i> Secure checkout open';
-      },
-      onSuccess:function(){
-        document.body.classList.remove('paystack-checkout-active');
-        if(waiting){waiting.hidden=false;waiting.innerHTML='<i class="fa-solid fa-circle-check"></i><strong>Payment received</strong><span>Confirming your transaction securely…</span>';}
-        verify(reference,10);
-      },
-      onCancel:function(){reset();},
-      onError:function(err){error((err&&err.message)||'Paystack could not load the checkout. Please try again.');}
-    });
-  }
-  btn.addEventListener('click',function(){
-    if(errorEl) errorEl.hidden=true;
-    if(typeof window.bkTrack==='function'){window.bkTrack('add_payment_info',{currency:gaCurrency,value:gaPaymentValue,payment_type:'Paystack',items:[gaPaymentItem]});}
-    btn.disabled=true;
-    btn.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Starting secure checkout…';
-    if(waiting){waiting.hidden=false;waiting.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i><strong>Starting secure checkout…</strong><span>Paystack will appear automatically.</span>';}
-    fetch(base+'book/'+bookingId+'/pay/paystack',{
-      method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},
-      body:new URLSearchParams({csrf_token:csrf,public_token:<?= json_encode($publicToken ?? '') ?>}).toString()
-    }).then(function(r){return r.json().then(function(d){if(!r.ok && d.status!=='completed')throw new Error(d.message||'Could not start Paystack checkout.');return d;});})
-      .then(function(d){
-        if(d.status==='completed'){window.location.reload();return;}
-        if(!d.access_code)throw new Error(d.message||'Paystack did not return a checkout access code.');
-        openCheckout(d.access_code,d.reference);
-      }).catch(function(e){error(e.message||'Unable to start payment.');});
+document.addEventListener('mpesa:sent', function () {
+  if (typeof window.bkTrack !== 'function') return;
+  window.bkTrack('add_payment_info', {
+    currency: <?= json_encode(setting('general','currency','KES')) ?>,
+    value: <?= json_encode((float)$nextPaymentAmount) ?>,
+    payment_type: 'M-Pesa',
+    items: [{item_id: <?= json_encode((string)$booking['car_id']) ?>, item_name: <?= json_encode((string)$booking['car_name']) ?>, item_category: 'car_rental', price: <?= json_encode((float)$booking['total_price']) ?>, quantity: 1}]
   });
-})();
+});
 </script>
 <?php endif; ?>
 

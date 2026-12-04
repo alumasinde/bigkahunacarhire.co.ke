@@ -63,9 +63,7 @@
             <td>
               <?php if($payment): ?>
                 <?php
-                  $methodTag = ($payment['gateway'] ?? '') === 'paystack'
-                    ? 'Paystack'
-                    : ($payment['payment_method']==='manual' ? 'Manual' : 'STK');
+                  $methodTag = payment_method_info($payment)[0];
                 ?>
                 <span class="badge badge-<?= $payment['status']==='completed'?'confirmed':($payment['status']==='failed'?'cancelled':'pending') ?>"><?= e(ucfirst($payment['status'])) ?></span>
                 <br><small><?= e($methodTag) ?> · <?= money($payment['amount']) ?></small>

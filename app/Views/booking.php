@@ -10,7 +10,7 @@ $errors = $_SESSION['errors'] ?? [];
 unset($_SESSION['old_input'], $_SESSION['errors']);
 $selectedCarId = (int)($old['car_id'] ?? $carId ?? 0);
 $carServiceForFees = CarService::make();
-$depositPct = max(1, min(100, (float)setting('paystack', 'deposit_percentage', '30')));
+$depositPct = max(1, min(100, (float)setting('payments', 'deposit_percentage', '30')));
 $w = static fn(string $key, string $default = ''): string => setting('website', $key, $default);
 $startStep = 1;
 if ($errors) {

@@ -106,20 +106,18 @@
               <div class="payment-action-panel">
                 <div class="payment-action-copy">
                   <span><?= $accountNextPurpose === 'balance' ? 'Complete your rental payment' : 'Secure your reservation' ?></span>
-                  <small><?= $accountNextPurpose === 'balance' ? 'Pay the remaining balance securely through Paystack.' : 'Pay the required deposit securely through Paystack.' ?></small>
+                  <small><?= $accountNextPurpose === 'balance' ? 'Pay the remaining balance with M-Pesa. The prompt comes to your phone.' : 'Pay the required deposit with M-Pesa. The prompt comes to your phone.' ?></small>
                 </div>
-                <?php if($paystackEnabled): ?>
-                  <button id="account-paystack-btn" type="button" class="btn btn-primary btn-block payment-pay-btn">
-                    <i class="fa-solid fa-lock"></i> <?= $accountNextPurpose === 'balance' ? 'Pay balance' : 'Pay deposit' ?> <?= money($accountNextAmount) ?> with Paystack
-                  </button>
-                  <p id="account-paystack-error" class="field-error" hidden></p>
-                  <div id="account-paystack-waiting" class="payment-waiting payment-inline-state" hidden aria-live="polite">
-                    <i class="fa-solid fa-spinner fa-spin"></i>
-                    <strong>Opening secure checkout…</strong>
-                    <span>Paystack will appear over this page.</span>
-                  </div>
+                <?php if($mpesaEnabled): ?>
+                  <?php view('partials/mpesa-pay', [
+                      'payUrl' => base_url('book/' . (int)$booking['id'] . '/pay'),
+                      'amount' => $accountNextAmount,
+                      'buttonLabel' => $accountNextPurpose === 'balance' ? 'Pay balance' : 'Pay deposit',
+                      'phone' => (string)$booking['phone'],
+                      'publicToken' => '',
+                  ]); ?>
                 <?php endif; ?>
-                <?php if (!$paystackEnabled): ?>
+                <?php if (!$mpesaEnabled): ?>
                   <div class="payment-result payment-result-pending">
                     <span class="payment-result-icon"><i class="fa-solid fa-clock"></i></span>
                     <div><strong>Online payment temporarily unavailable</strong><span>Please check again later or contact us for assistance.</span></div>
@@ -143,99 +141,5 @@
   </div>
 </section>
 
-<?php if($booking && $paystackEnabled && $accountBalance > 0 && !in_array($booking['status'], ['completed','cancelled'], true)): ?>
-<script src="https://js.paystack.co/v2/inline.js"></script>
-<script>
-(function(){
-  var btn=document.getElementById('account-paystack-btn');
-  if(!btn) return;
-  var errorEl=document.getElementById('account-paystack-error');
-  var waiting=document.getElementById('account-paystack-waiting');
-  var base=<?= json_encode(base_url('')) ?>;
-  var bookingId=<?= (int)$booking['id'] ?>;
-  var csrf=<?= json_encode(csrf_token()) ?>;
-  var amountLabel=<?= json_encode(($accountNextPurpose === 'balance' ? 'Pay balance ' : 'Pay deposit ') . money($accountNextAmount) . ' with Paystack') ?>;
-  var original='<i class="fa-solid fa-lock"></i> '+amountLabel;
 
-  function resetButton(){
-    btn.disabled=false;
-    btn.innerHTML=original;
-    document.body.classList.remove('paystack-checkout-active');
-    if(waiting) waiting.hidden=true;
-  }
-
-  function showError(message){
-    resetButton();
-    if(errorEl){ errorEl.textContent=message; errorEl.hidden=false; }
-  }
-
-  function verify(reference, attempts){
-    return fetch(base+'payments/paystack/status/'+encodeURIComponent(reference), {headers:{'Accept':'application/json'}})
-      .then(function(r){ return r.json().then(function(d){ return {ok:r.ok || r.status===202, data:d}; }); })
-      .then(function(result){
-        var d=result.data || {};
-        if(d.status==='completed'){
-          if(waiting){ waiting.hidden=false; waiting.innerHTML='<i class="fa-solid fa-circle-check"></i><strong>Payment confirmed</strong><span>Your booking is being updated.</span>'; }
-          setTimeout(function(){ window.location.reload(); }, 500);
-          return true;
-        }
-        if((attempts||0) <= 0){
-          if(waiting){ waiting.hidden=false; waiting.innerHTML='<i class="fa-solid fa-clock"></i><strong>Payment is still being confirmed</strong><span>You can leave this page. Your booking will update once Paystack confirms the transaction.</span>'; }
-          btn.disabled=false;
-          btn.innerHTML='<i class="fa-solid fa-rotate"></i> Try payment again';
-          return false;
-        }
-        setTimeout(function(){verify(reference,(attempts||0)-1);},2000);
-        return false;
-      })
-      .catch(function(){
-        if((attempts||0)>0){ setTimeout(function(){verify(reference,(attempts||0)-1);},2000); return false; }
-        if(waiting){ waiting.hidden=true; }
-        btn.disabled=false;
-        btn.innerHTML='<i class="fa-solid fa-rotate"></i> Try payment again';
-        return false;
-      });
-  }
-
-  function start(accessCode, reference){
-    if(typeof PaystackPop==='undefined') throw new Error('Paystack checkout could not be loaded. Please check your connection and try again.');
-    var popup=new PaystackPop();
-    document.body.classList.add('paystack-checkout-active');
-    popup.resumeTransaction(accessCode, {
-      onLoad:function(){
-        // Paystack owns the visible checkout. Remove the site's loader now.
-        if(waiting) waiting.hidden=true;
-        btn.disabled=true;
-        btn.innerHTML='<i class="fa-solid fa-shield-halved"></i> Secure checkout open';
-      },
-      onSuccess:function(){
-        document.body.classList.remove('paystack-checkout-active');
-        if(waiting){ waiting.hidden=false; waiting.innerHTML='<i class="fa-solid fa-circle-check"></i><strong>Payment received</strong><span>Confirming your transaction securely…</span>'; }
-        verify(reference,10);
-      },
-      onCancel:function(){ resetButton(); },
-      onError:function(err){ showError((err&&err.message)||'Paystack could not load the checkout. Please try again.'); }
-    });
-  }
-
-  btn.addEventListener('click',function(){
-    if(errorEl) errorEl.hidden=true;
-    btn.disabled=true;
-    btn.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Starting secure checkout…';
-    if(waiting){ waiting.hidden=false; waiting.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i><strong>Starting secure checkout…</strong><span>Paystack will appear automatically.</span>'; }
-
-    fetch(base+'book/'+bookingId+'/pay/paystack',{
-      method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},
-      body:new URLSearchParams({csrf_token:csrf}).toString()
-    }).then(function(r){return r.json().then(function(d){if(!r.ok && d.status!=='completed') throw new Error(d.message||'Could not start Paystack checkout.');return d;});})
-      .then(function(d){
-        if(d.status==='completed') { window.location.reload(); return; }
-        if(!d.access_code) throw new Error(d.message||'Paystack did not return a checkout access code.');
-        start(d.access_code, d.reference);
-      })
-      .catch(function(err){showError(err.message||'Unable to start payment.');});
-  });
-})();
-</script>
-<?php endif; ?>
 <?php view('layouts/footer'); ?>

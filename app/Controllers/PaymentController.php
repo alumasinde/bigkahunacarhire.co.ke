@@ -10,6 +10,13 @@ final class PaymentController
         return $token !== null && $token !== '' && BookingService::make()->verifyPublicTokenForBooking((int)$booking['id'], $token);
     }
 
+    /** Safaricom Daraja STK Push: only used when Kopo Kopo is not set up. */
+    /** Kopo Kopo first; Daraja only if Kopo Kopo is not configured. */
+    public static function promptAvailable(): bool
+    {
+        return KopoKopoService::enabled() || (new self())->stkAvailable();
+    }
+
     private function stkAvailable(): bool
     {
         return setting('mpesa', 'enabled', '1') === '1'
@@ -23,7 +30,7 @@ final class PaymentController
     /**
      * Determine the next customer payment. The first payment reaches the
      * configured deposit target; once that target is met, the next payment
-     * is the remaining rental balance. This keeps Paystack/M-Pesa flows
+     * is the remaining rental balance. This keeps the M-Pesa flows
      * consistent and prevents the UI from getting stuck on "Pay Deposit".
      *
      * @return array{amount:float,purpose:string,paid:float,balance:float,deposit_target:float}
@@ -32,7 +39,7 @@ final class PaymentController
     {
         $total = max(0.0, (float)$booking['total_price']);
         $paid = PaymentService::make()->completedTotalForBooking((int)$booking['id']);
-        $depositPct = max(1, min(100, (float)setting('paystack', 'deposit_percentage', '30')));
+        $depositPct = max(1, min(100, (float)setting('payments', 'deposit_percentage', '30')));
         $depositTarget = round($total * ($depositPct / 100), 2);
         $balance = max(0.0, round($total - $paid, 2));
 
@@ -66,16 +73,23 @@ final class PaymentController
         ];
     }
 
+    /** Seconds before the customer may ask for a second PIN prompt. */
+    private const PROMPT_COOLDOWN = 90;
+
+    /**
+     * Customer asks for the M-Pesa PIN prompt on their phone (deposit or
+     * remaining balance, whichever is due).
+     */
     public function initiate(int $bookingId): void
     {
         if (!verify_csrf()) {
             json_response(['success' => false, 'message' => 'Session expired, please refresh the page.'], 419);
         }
 
-        if (!$this->stkAvailable()) {
+        if (!self::promptAvailable()) {
             json_response([
                 'success' => false,
-                'message' => 'STK Push is not configured yet. Use the manual M-Pesa payment option below.'
+                'message' => 'M-Pesa prompts are not available right now. Please contact us to pay.'
             ], 503);
         }
 
@@ -93,43 +107,152 @@ final class PaymentController
             json_response(['success' => false, 'message' => 'Your quotation is still being prepared. We will send the price before any payment is due.'], 409);
         }
 
+        $due = $this->customerPaymentDue($booking);
+        if ($due['amount'] <= 0.009) {
+            json_response(['success' => false, 'status' => 'paid', 'message' => 'This booking is fully paid. No further payment is required.'], 409);
+        }
+
+        $this->sendPrompt($booking, (string)($_POST['phone'] ?? ''), (float)$due['amount'], (string)$due['purpose']);
+    }
+
+    /**
+     * Staff send the rental-balance prompt from the handover screen. The
+     * prompt goes to the phone number typed there (the booking phone by
+     * default), so whoever is paying at the counter gets it.
+     */
+    public function initiateHandoverBalance(int $bookingId): void
+    {
+        Auth::requirePermission('bookings.manage');
+
+        if (!verify_csrf()) {
+            json_response(['success' => false, 'message' => 'Session expired. Please refresh and try again.'], 419);
+        }
+
+        $booking = BookingService::make()->find($bookingId);
+        if (!$booking) {
+            json_response(['success' => false, 'message' => 'Booking not found.'], 404);
+        }
+        if (booking_quote_pending($booking)) {
+            json_response(['success' => false, 'message' => 'Set the quote price on this booking first.'], 409);
+        }
+        if ($booking['status'] !== 'confirmed') {
+            json_response(['success' => false, 'message' => 'Only a confirmed booking can receive the pre-handover balance.'], 409);
+        }
+        if (!self::promptAvailable()) {
+            json_response(['success' => false, 'message' => 'M-Pesa prompts are switched off or not set up. Check Settings > Payments.'], 503);
+        }
+
+        $paid = PaymentService::make()->completedTotalForBooking($bookingId);
+        $remaining = max(0.0, round((float)$booking['total_price'] - $paid, 2));
+        if ($remaining <= 0.009) {
+            json_response(['success' => false, 'status' => 'paid', 'message' => 'The rental balance is already fully paid.'], 409);
+        }
+
         $phone = trim((string)($_POST['phone'] ?? ''));
-        $normalized = (new MpesaService())->normalizePhone($phone);
+        $this->sendPrompt($booking, $phone !== '' ? $phone : (string)$booking['phone'], $remaining, 'balance');
+    }
+
+    /**
+     * Send the PIN prompt through Kopo Kopo (or Daraja as a fallback) and
+     * answer the browser with the id it should poll. Always exits with JSON.
+     */
+    private function sendPrompt(array $booking, string $phoneInput, float $dueAmount, string $purpose): never
+    {
+        $bookingId = (int)$booking['id'];
+        $normalized = (new MpesaService())->normalizePhone(trim($phoneInput));
         if (!preg_match('/^254(?:7|1)\d{8}$/', $normalized)) {
             json_response(['success' => false, 'message' => 'Enter a valid Kenyan M-Pesa number, e.g. 0712 345 678.'], 422);
         }
 
-        $due = $this->customerPaymentDue($booking);
-        if ($due['amount'] <= 0.009) {
-            json_response(['success' => false, 'message' => 'This booking is fully paid. No further payment is required.'], 409);
-        }
-        $amount = max(1, (int)round($due['amount']));
-
+        // M-Pesa only takes whole shillings.
+        $amount = (float)max(1, (int)ceil($dueAmount - 0.009));
         $paymentService = PaymentService::make();
-        $paymentId = $paymentService->create($bookingId, $normalized, $amount, 'stk', null, (string)$due['purpose']);
+        $description = $purpose === 'balance' ? 'Car hire balance payment' : 'Car hire deposit';
 
-        try {
-            $result = (new MpesaService())->stkPush(
-                $normalized,
-                $amount,
-                setting('mpesa', 'account_reference_prefix', 'KAHUNA') . '-' . $booking['booking_ref'],
-                ($due['purpose'] === 'balance' ? 'Car hire balance payment' : 'Car hire deposit')
-            );
-            $paymentService->attachCheckoutIds($paymentId, $result['checkout_request_id'], $result['merchant_request_id']);
+        if (!KopoKopoService::enabled()) {
+            $paymentId = $paymentService->create($bookingId, $normalized, $amount, 'stk', null, $purpose);
+            try {
+                $result = (new MpesaService())->stkPush(
+                    $normalized,
+                    (int)$amount,
+                    setting('mpesa', 'account_reference_prefix', 'KAHUNA') . '-' . $booking['booking_ref'],
+                    $description
+                );
+                $paymentService->attachCheckoutIds($paymentId, $result['checkout_request_id'], $result['merchant_request_id']);
+                json_response([
+                    'success' => true,
+                    'payment_id' => $paymentId,
+                    'checkout_request_id' => $result['checkout_request_id'],
+                    'message' => 'Check your phone and enter your M-Pesa PIN to pay ' . money($amount) . '.',
+                ]);
+            } catch (Throwable $e) {
+                error_log('[MPESA STK PUSH ERROR] ' . $e->getMessage());
+                $paymentService->markRequestFailed($paymentId, 'Prompt could not be sent');
+                json_response(['success' => false, 'message' => 'We could not send the M-Pesa prompt. Please try again in a moment.'], 502);
+            }
+        }
 
+        // One prompt at a time: a second tap while the customer still has the
+        // first PIN prompt open would only produce a confusing double charge
+        // request. Hand back the existing prompt so the page keeps waiting.
+        $pending = $paymentService->latestPendingKopoKopoForBooking($bookingId);
+        if ($pending && !empty($pending['checkout_request_id'])
+            && (time() - strtotime((string)$pending['created_at'])) < self::PROMPT_COOLDOWN) {
             json_response([
                 'success' => true,
-                'payment_id' => $paymentId,
-                'checkout_request_id' => $result['checkout_request_id'],
-                'message' => $result['customer_message'],
+                'resumed' => true,
+                'payment_id' => (int)$pending['id'],
+                'checkout_request_id' => (string)$pending['checkout_request_id'],
+                'message' => 'A payment prompt was already sent to ' . $this->maskPhone((string)$pending['phone']) . '. Check the phone and enter your M-Pesa PIN.',
             ]);
+        }
+
+        $reference = 'BK-' . $booking['booking_ref'] . '-' . strtoupper(bin2hex(random_bytes(3)));
+        $email = trim((string)($booking['email'] ?? ''));
+        $paymentId = $paymentService->createKopoKopo($bookingId, $normalized, $email, $amount, $reference, $purpose);
+
+        try {
+            $k2Id = (new KopoKopoService())->requestPayment(
+                $normalized,
+                $amount,
+                (string)($booking['first_name'] ?? ''),
+                (string)($booking['last_name'] ?? ''),
+                $email,
+                [
+                    'booking_ref' => (string)$booking['booking_ref'],
+                    'payment_id' => (string)$paymentId,
+                    'reference' => $reference,
+                    'purpose' => $purpose,
+                ]
+            );
+            $paymentService->attachKopoKopoId($paymentId, $k2Id);
         } catch (Throwable $e) {
-            error_log('[MPESA STK PUSH ERROR] ' . $e->getMessage());
+            error_log('[KOPOKOPO STK ERROR] booking ' . $bookingId . ': ' . $e->getMessage());
+            $paymentService->markRequestFailed($paymentId, 'Prompt could not be sent');
             json_response([
                 'success' => false,
-                'message' => 'We could not start the M-Pesa prompt. Use the manual M-Pesa option below.'
+                'message' => APP_ENV === 'production'
+                    ? 'We could not send the M-Pesa prompt. Please check the number and try again in a moment.'
+                    : 'Kopo Kopo error: ' . $e->getMessage(),
             ], 502);
         }
+
+        json_response([
+            'success' => true,
+            'payment_id' => $paymentId,
+            'checkout_request_id' => $k2Id,
+            'amount' => $amount,
+            'message' => 'Check your phone (' . $this->maskPhone($normalized) . ') and enter your M-Pesa PIN to pay ' . money($amount) . '.',
+        ]);
+    }
+
+    private function maskPhone(string $phone): string
+    {
+        $digits = preg_replace('/\D+/', '', $phone) ?? '';
+        if (str_starts_with($digits, '254')) {
+            $digits = '0' . substr($digits, 3);
+        }
+        return strlen($digits) >= 7 ? substr($digits, 0, 4) . ' ••• ' . substr($digits, -3) : $phone;
     }
 
     /**
@@ -206,23 +329,192 @@ final class PaymentController
         ]);
     }
 
+    /**
+     * Polled by the payment page every few seconds after the prompt is sent.
+     * For Kopo Kopo it also asks Kopo Kopo directly (throttled), so the page
+     * still updates if the callback is slow or blocked.
+     */
     public function status(string $checkoutRequestId): void
     {
-        $payment = PaymentService::make()->findByCheckoutId($checkoutRequestId);
+        $paymentService = PaymentService::make();
+        $payment = $paymentService->findByCheckoutId($checkoutRequestId);
         if (!$payment) {
-            json_response(['status' => 'not_found']);
+            json_response(['status' => 'not_found'], 404);
         }
-        $booking=BookingService::make()->find((int)$payment['booking_id']);
-        if (!$booking || !$this->bookingOwnedOrToken($booking, trim((string)($_GET['public_token'] ?? '')))) {
-            json_response(['status'=>'forbidden'],403);
+        $booking = BookingService::make()->find((int)$payment['booking_id']);
+        $allowed = $booking && (
+            (Auth::check() && Auth::can('bookings.manage'))
+            || $this->bookingOwnedOrToken($booking, trim((string)($_GET['public_token'] ?? '')))
+        );
+        if (!$allowed) {
+            json_response(['status' => 'forbidden'], 403);
         }
+
+        if ($payment['status'] === 'pending' && ($payment['gateway'] ?? '') === 'kopokopo' && KopoKopoService::configured()) {
+            $age = time() - strtotime((string)$payment['created_at']);
+            $sinceCheck = time() - strtotime((string)($payment['updated_at'] ?? $payment['created_at']));
+            if ($age >= 10 && $sinceCheck >= 8) {
+                $paymentService->touch((int)$payment['id']);
+                try {
+                    $data = (new KopoKopoService())->getIncomingPayment($checkoutRequestId);
+                    $this->applyKopoKopoResult($payment, $data, (string)json_encode(['source' => 'status_check', 'data' => $data], JSON_UNESCAPED_SLASHES));
+                } catch (Throwable $e) {
+                    error_log('[KOPOKOPO STATUS CHECK] ' . $e->getMessage());
+                }
+                $payment = $paymentService->findByCheckoutId($checkoutRequestId) ?: $payment;
+            }
+        }
+
+        $paid = $paymentService->completedTotalForBooking((int)$payment['booking_id']);
+        $booking = BookingService::make()->find((int)$payment['booking_id']) ?: $booking;
         json_response([
             'status' => $payment['status'],
             'receipt' => $payment['mpesa_receipt_number'],
-            'resultDesc' => $payment['result_desc'],
+            'resultDesc' => $payment['status'] === 'failed' ? $this->friendlyFailure((string)$payment['result_desc']) : $payment['result_desc'],
+            'booking_status' => (string)$booking['status'],
+            'remaining_balance' => max(0.0, round((float)$booking['total_price'] - $paid, 2)),
         ]);
     }
 
+    /** Turn M-Pesa / Kopo Kopo failure text into something a customer can act on. */
+    private function friendlyFailure(string $desc): string
+    {
+        $d = strtolower($desc);
+        return match (true) {
+            str_contains($d, 'cancel') => 'The M-Pesa prompt was cancelled on the phone. You can try again.',
+            str_contains($d, 'insufficient') => 'The M-Pesa balance was not enough for this payment.',
+            str_contains($d, 'timeout'), str_contains($d, 'timed out'), str_contains($d, 'no response') => 'The M-Pesa prompt expired before the PIN was entered. You can try again.',
+            str_contains($d, 'pin') => 'The M-Pesa PIN was not accepted. You can try again.',
+            $desc === '' => 'The payment was not completed. You can try again.',
+            default => $desc,
+        };
+    }
+
+    /**
+     * Kopo Kopo posts the STK Push result here. The body is signed with our
+     * API key (X-KopoKopo-Signature, HMAC-SHA256). We still re-read the
+     * payment from Kopo Kopo before trusting it.
+     */
+    public function kopoKopoCallback(): void
+    {
+        $raw = file_get_contents('php://input') ?: '';
+        $signature = (string)($_SERVER['HTTP_X_KOPOKOPO_SIGNATURE'] ?? '');
+
+        if (!KopoKopoService::verifySignature($raw, $signature)) {
+            error_log('[KOPOKOPO CALLBACK] rejected: bad or missing signature');
+            json_response(['status' => 'invalid signature'], 401);
+        }
+
+        $payload = json_decode($raw, true);
+        $data = is_array($payload) ? ($payload['data'] ?? null) : null;
+        $k2Id = is_array($data) ? (string)($data['id'] ?? '') : '';
+        if (!KopoKopoService::isValidId($k2Id)) {
+            json_response(['status' => 'ignored'], 200);
+        }
+
+        $payment = PaymentService::make()->findByCheckoutId($k2Id);
+        if (!$payment || ($payment['gateway'] ?? '') !== 'kopokopo') {
+            // Not ours (or a test from the Kopo Kopo dashboard): accept so it is not retried.
+            json_response(['status' => 'ignored'], 200);
+        }
+
+        // Prefer Kopo Kopo's own record; fall back to the signed callback body.
+        try {
+            $fresh = (new KopoKopoService())->getIncomingPayment($k2Id);
+            if (!empty($fresh['attributes'])) {
+                $data = $fresh;
+            }
+        } catch (Throwable $e) {
+            error_log('[KOPOKOPO CALLBACK] re-check failed, using signed body: ' . $e->getMessage());
+        }
+
+        $this->applyKopoKopoResult($payment, $data, $raw);
+        json_response(['status' => 'ok'], 200);
+    }
+
+    /**
+     * Apply a Kopo Kopo incoming-payment record to our payment row. Only a
+     * "Success" with the right amount, currency and till completes it.
+     */
+    private function applyKopoKopoResult(array $payment, array $data, string $raw): void
+    {
+        if (($payment['status'] ?? '') !== 'pending') {
+            return;
+        }
+        $k2Id = (string)$payment['checkout_request_id'];
+        if ((string)($data['id'] ?? $k2Id) !== $k2Id) {
+            return;
+        }
+
+        $paymentService = PaymentService::make();
+        $attributes = (array)($data['attributes'] ?? []);
+        $status = strtolower((string)($attributes['status'] ?? ''));
+        $event = (array)($attributes['event'] ?? []);
+        $resource = is_array($event['resource'] ?? null) ? $event['resource'] : [];
+        $errors = $event['errors'] ?? null;
+        $errorText = is_array($errors) ? implode('; ', array_map('strval', array_filter($errors, 'is_scalar'))) : (string)$errors;
+
+        if ($status === 'failed') {
+            $paymentService->markFailed($k2Id, 'K2_FAILED', $errorText !== '' ? $errorText : 'Payment was not completed.', $raw);
+            return;
+        }
+        if ($status !== 'success') {
+            return; // Pending: the customer has not finished on the phone yet.
+        }
+
+        $receipt = trim((string)($resource['reference'] ?? ''));
+        $amount = (float)($resource['amount'] ?? 0);
+        $currency = strtoupper((string)($resource['currency'] ?? 'KES'));
+        // Kopo Kopo tills look like "K123456"; compare without the K prefix.
+        $tillKey = static fn(string $t): string => ltrim(strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $t) ?? ''), 'K');
+        $till = $tillKey((string)($resource['till_number'] ?? ''));
+        $ourTill = $tillKey(KOPOKOPO_TILL_NUMBER);
+        $resourceStatus = strtolower((string)($resource['status'] ?? 'received'));
+
+        $problem = match (true) {
+            $receipt === '' => ['NO_RECEIPT', 'Kopo Kopo reported success without an M-Pesa receipt.'],
+            in_array($resourceStatus, ['reversed', 'failed'], true) => ['REVERSED', 'The M-Pesa payment was reversed.'],
+            $currency !== 'KES' => ['CURRENCY', 'Payment currency was ' . $currency . ', expected KES.'],
+            abs($amount - (float)$payment['amount']) > 0.009 => ['AMOUNT', 'Paid ' . $amount . ' but ' . $payment['amount'] . ' was requested.'],
+            $till !== '' && $ourTill !== '' && $till !== $ourTill => ['TILL', 'Payment went to a different till.'],
+            default => null,
+        };
+        if ($problem !== null) {
+            error_log('[KOPOKOPO] payment ' . $payment['id'] . ' not accepted: ' . $problem[1]);
+            $paymentService->markFailed($k2Id, $problem[0], $problem[1], $raw);
+            return;
+        }
+
+        if ($paymentService->markCompleted($k2Id, $receipt, 'M-Pesa payment received via Kopo Kopo', $raw)) {
+            $this->onPaymentCompleted((int)$payment['id']);
+        }
+    }
+
+    /**
+     * Runs once, for the request that moved a payment to completed: confirms
+     * a pending booking and sends the receipts.
+     */
+    private function onPaymentCompleted(int $paymentId): void
+    {
+        $completedPayment = PaymentService::make()->findById($paymentId);
+        if (!$completedPayment) {
+            return;
+        }
+        $bookingService = BookingService::make();
+        $booking = $bookingService->find((int)$completedPayment['booking_id']);
+        // A deposit confirms a pending booking. A balance paid at handover
+        // never moves a booking backwards.
+        if ($booking && $booking['status'] === 'pending') {
+            $bookingService->updateStatus((int)$booking['id'], 'confirmed');
+            $booking = $bookingService->find((int)$booking['id']) ?: $booking;
+        }
+        if ($booking) {
+            NotificationService::make()->notifyPaymentReceived($booking, $completedPayment);
+            NotificationService::make()->notifyAdminPaymentReceived($booking, $completedPayment);
+        }
+    }
+
+    /** Safaricom Daraja STK callback (fallback gateway). */
     public function callback(): void
     {
         $raw = file_get_contents('php://input') ?: '';
@@ -257,23 +549,12 @@ final class PaymentController
             }
 
             if ($receipt === '' || $callbackAmount === null || abs($callbackAmount - (float)$payment['amount']) > 0.009) {
-                $paymentService->markFailed($checkoutRequestId, 'AMOUNT_MISMATCH', 'M-Pesa callback amount or receipt could not be validated.', $raw);
+                $paymentService->markFailed($checkoutRequestId, 'AMOUNT', 'M-Pesa callback amount or receipt could not be validated.', $raw);
                 json_response(['ResultCode' => 0, 'ResultDesc' => 'Accepted']);
             }
 
-            $completedNow = $paymentService->markCompleted($checkoutRequestId, $receipt, $resultDesc, $raw);
-            if ($completedNow) {
-                $bookingService = BookingService::make();
-                $booking = $bookingService->find((int)$payment['booking_id']);
-                if ($booking && $booking['status'] === 'pending') {
-                    $bookingService->updateStatus((int)$payment['booking_id'], 'confirmed');
-                    $booking = $bookingService->find((int)$payment['booking_id']) ?: $booking;
-                }
-                $completedPayment = $paymentService->findByCheckoutId($checkoutRequestId);
-                if ($booking && $completedPayment) {
-                    NotificationService::make()->notifyPaymentReceived($booking, $completedPayment);
-                    NotificationService::make()->notifyAdminPaymentReceived($booking, $completedPayment);
-                }
+            if ($paymentService->markCompleted($checkoutRequestId, $receipt, $resultDesc, $raw)) {
+                $this->onPaymentCompleted((int)$payment['id']);
             }
         } else {
             $paymentService->markFailed($checkoutRequestId, $resultCode, $resultDesc, $raw);
@@ -281,506 +562,4 @@ final class PaymentController
 
         json_response(['ResultCode' => 0, 'ResultDesc' => 'Accepted']);
     }
-
-    private function paystackAvailable(): bool
-    {
-        return PAYSTACK_ENABLED && PAYSTACK_SECRET_KEY !== '' && setting('paystack', 'enabled', '1') === '1';
-    }
-
-    public function initiatePaystack(int $bookingId): void
-    {
-        // This endpoint is consumed by fetch(), so every exit path must return JSON.
-        // Unexpected database/configuration errors must not render the HTML 500 page.
-        try {
-            if (!verify_csrf()) {
-                json_response(['success' => false, 'message' => 'Session expired, please refresh the page.'], 419);
-            }
-
-            if (!$this->paystackAvailable()) {
-                json_response(['success' => false, 'message' => 'Paystack is not configured yet.'], 503);
-            }
-
-            $booking = BookingService::make()->find($bookingId);
-            if (!$booking) {
-                json_response(['success' => false, 'message' => 'Booking not found.'], 404);
-            }
-
-            if (!$this->bookingOwnedOrToken($booking, trim((string)($_POST['public_token'] ?? '')))) {
-                json_response(['success'=>false,'message'=>'Please open your booking from your customer account or the booking confirmation page.'],403);
-            }
-
-            if (in_array($booking['status'], ['completed','cancelled'], true)) {
-                json_response(['success' => false, 'message' => 'This booking cannot receive a new payment.'], 409);
-            }
-            if (booking_quote_pending($booking)) {
-                json_response(['success' => false, 'message' => 'Your quotation is still being prepared. We will send the price before any payment is due.'], 409);
-            }
-
-            $email = trim((string)$booking['email']);
-            if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-                json_response(['success' => false, 'message' => 'A valid email address is required for Paystack.'], 422);
-            }
-
-            $phone = trim((string)$booking['phone']);
-
-            $paymentService = PaymentService::make();
-
-            $due = $this->customerPaymentDue($booking);
-            $amount = (float)$due['amount'];
-            if ($amount <= 0.009) {
-                json_response([
-                    'success' => false,
-                    'status' => 'paid',
-                    'message' => 'This booking is fully paid. No further payment is required.'
-                ], 409);
-            }
-
-            // Do not blindly resume an old Paystack access code. An access code
-            // can no longer be usable after the transaction has been completed
-            // or abandoned. That produces Paystack's "could not start this
-            // transaction" screen. A new checkout attempt gets a fresh reference
-            // and access code instead. Completed payments are handled above and
-            // remain authoritative.
-            $existing = $paymentService->latestPendingPaystackForBooking($bookingId);
-            if ($existing) {
-                $paymentService->supersedePendingPaystackForBooking($bookingId);
-            }
-
-            $reference = 'KAHUNA-' . $booking['booking_ref'] . '-' . strtoupper(bin2hex(random_bytes(4)));
-            $paymentId = $paymentService->createPaystack(
-                $bookingId,
-                $phone,
-                $email,
-                $amount,
-                $reference,
-                (string)$due['purpose']
-            );
-
-            $channels = array_values(array_filter(array_map(
-                'trim',
-                explode(',', (string)setting('paystack', 'channels', 'card,mobile_money,bank_transfer'))
-            )));
-            $allowedChannels = ['card', 'bank', 'ussd', 'qr', 'mobile_money', 'bank_transfer', 'eft'];
-            $channels = array_values(array_intersect($channels, $allowedChannels));
-
-            $result = (new PaystackClient())->initialize(
-                $email,
-                (int)round($amount * 100),
-                $reference,
-                PAYSTACK_CALLBACK_URL,
-                [
-                    'booking_id' => $bookingId,
-                    'booking_reference' => (string)$booking['booking_ref'],
-                    'payment_id' => $paymentId,
-                    'custom_filters' => [
-                        'recurring' => false,
-                    ],
-                ],
-                $phone,
-                $channels
-            );
-
-            $accessCode = trim((string)($result['access_code'] ?? ''));
-            $authorizationUrl = trim((string)($result['authorization_url'] ?? ''));
-            if ($accessCode === '' || $authorizationUrl === '') {
-                throw new RuntimeException('Paystack did not return a usable access code.');
-            }
-
-            $paymentService->attachPaystackInitialization($reference, $accessCode, $authorizationUrl);
-
-            json_response([
-                'success' => true,
-                'payment_id' => $paymentId,
-                'reference' => $reference,
-                'access_code' => $accessCode,
-            ]);
-        } catch (Throwable $e) {
-            error_log('[PAYSTACK INITIALIZE ERROR] ' . $e->getMessage() . "\n" . $e->getTraceAsString());
-
-            $message = 'We could not start the online payment. Please try again.';
-            $raw = strtolower($e->getMessage());
-            if (str_contains($raw, 'paystack_base_url') || str_contains($raw, 'undefined constant')) {
-                $message = 'Paystack configuration is incomplete. Please add PAYSTACK_BASE_URL=https://api.paystack.co to your .env file.';
-            } elseif (str_contains($raw, 'unknown column') || str_contains($raw, 'payments')) {
-                $message = 'The Paystack payment database migration has not been completed. Please run migrations 013 and 014.';
-            } elseif (APP_ENV !== 'production') {
-                $message = 'Payment setup error: ' . $e->getMessage();
-            }
-
-            json_response(['success' => false, 'message' => $message], 502);
-        }
-    }
-
-    /**
-     * Browser-side reconciliation endpoint. The Paystack popup can report
-     * success before the webhook arrives, so the browser can ask the server
-     * to verify the exact reference immediately. This endpoint never trusts
-     * the browser's success state; Paystack is queried server-to-server.
-     */
-    /**
-     * Initialize the outstanding rental balance from the admin handover screen.
-     * This is deliberately separate from the customer's booking-deposit flow.
-     */
-    public function initiateHandoverBalance(int $bookingId): void
-    {
-        Auth::requirePermission('bookings.manage');
-
-        if (!verify_csrf()) {
-            json_response(['success' => false, 'message' => 'Session expired. Please refresh and try again.'], 419);
-        }
-
-        $booking = BookingService::make()->find($bookingId);
-        if (!$booking) {
-            json_response(['success' => false, 'message' => 'Booking not found.'], 404);
-        }
-
-        if (booking_quote_pending($booking)) {
-            json_response(['success' => false, 'message' => 'Set the quote price on this booking first.'], 409);
-        }
-
-        if (!in_array($booking['status'], ['confirmed'], true)) {
-            json_response([
-                'success' => false,
-                'message' => 'Only a confirmed booking can receive the pre-handover balance.'
-            ], 409);
-        }
-
-        if (!PAYSTACK_ENABLED || PAYSTACK_SECRET_KEY === '' || setting('paystack', 'enabled', '1') !== '1') {
-            json_response(['success' => false, 'message' => 'Paystack online payments are currently disabled.'], 503);
-        }
-
-        $paymentService = PaymentService::make();
-        $paid = $paymentService->completedTotalForBooking($bookingId);
-        $remaining = max(0.0, round((float)$booking['total_price'] - $paid, 2));
-
-        if ($remaining <= 0.009) {
-            json_response([
-                'success' => false,
-                'status' => 'paid',
-                'message' => 'The rental balance is already fully paid.'
-            ], 409);
-        }
-
-        $email = trim((string)$booking['email']);
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            json_response(['success' => false, 'message' => 'A valid customer email is required for Paystack.'], 422);
-        }
-
-        // Do not leave multiple active attempts for the same handover balance.
-        $paymentService->supersedePendingPaystackForBooking($bookingId);
-
-        $reference = 'KAHUNA-BAL-' . $booking['booking_ref'] . '-' . strtoupper(bin2hex(random_bytes(4)));
-        $paymentId = $paymentService->createPaystack(
-            $bookingId,
-            trim((string)$booking['phone']),
-            $email,
-            $remaining,
-            $reference
-        ,
-            'balance'
-        );
-
-        try {
-            $channels = array_values(array_filter(array_map(
-                'trim',
-                explode(',', (string)setting('paystack', 'channels', 'card,mobile_money,bank_transfer'))
-            )));
-            $allowedChannels = ['card', 'bank', 'ussd', 'qr', 'mobile_money', 'bank_transfer', 'eft'];
-            $channels = array_values(array_intersect($channels, $allowedChannels));
-
-            $result = (new PaystackClient())->initialize(
-                $email,
-                (int)round($remaining * 100),
-                $reference,
-                PAYSTACK_CALLBACK_URL,
-                [
-                    'booking_id' => $bookingId,
-                    'booking_reference' => (string)$booking['booking_ref'],
-                    'payment_id' => $paymentId,
-                    'payment_purpose' => 'rental_balance_before_handover',
-                ],
-                trim((string)$booking['phone']),
-                $channels
-            );
-
-            $accessCode = trim((string)($result['access_code'] ?? ''));
-            $authorizationUrl = trim((string)($result['authorization_url'] ?? ''));
-            if ($accessCode === '' || $authorizationUrl === '') {
-                throw new RuntimeException('Paystack did not return a usable access code.');
-            }
-
-            $paymentService->attachPaystackInitialization($reference, $accessCode, $authorizationUrl);
-
-            json_response([
-                'success' => true,
-                'payment_id' => $paymentId,
-                'reference' => $reference,
-                'access_code' => $accessCode,
-                'amount' => $remaining,
-                'currency' => PAYSTACK_CURRENCY,
-            ]);
-        } catch (Throwable $e) {
-            error_log('[PAYSTACK HANDOVER BALANCE ERROR] ' . $e->getMessage());
-            json_response([
-                'success' => false,
-                'message' => APP_ENV === 'production'
-                    ? 'We could not start the balance payment. Please try again.'
-                    : 'Payment setup error: ' . $e->getMessage()
-            ], 502);
-        }
-    }
-
-    public function adminPaystackStatus(string $reference): void
-    {
-        Auth::requirePermission('bookings.manage');
-
-        $reference = trim($reference);
-        $paymentService = PaymentService::make();
-        $payment = $paymentService->findByReference($reference);
-
-        if (!$payment || ($payment['gateway'] ?? '') !== 'paystack') {
-            json_response(['success' => false, 'status' => 'not_found'], 404);
-        }
-
-        try {
-            if (($payment['status'] ?? '') === 'pending') {
-                $verified = (new PaystackClient())->verify($reference);
-                $this->processPaystackVerification(
-                    $payment,
-                    $verified,
-                    json_encode(['source' => 'admin_handover_verify', 'data' => $verified], JSON_UNESCAPED_SLASHES)
-                );
-                $payment = $paymentService->findByReference($reference) ?: $payment;
-            }
-
-            $paid = $paymentService->completedTotalForBooking((int)$payment['booking_id']);
-            $booking = BookingService::make()->find((int)$payment['booking_id']);
-            $remaining = $booking
-                ? max(0.0, round((float)$booking['total_price'] - $paid, 2))
-                : 0.0;
-
-            json_response([
-                'success' => true,
-                'status' => (string)$payment['status'],
-                'reference' => (string)$payment['reference'],
-                'paid_amount' => $paid,
-                'remaining_balance' => $remaining,
-                'message' => $payment['status'] === 'completed'
-                    ? 'Payment confirmed.'
-                    : ((string)($payment['result_desc'] ?? 'Payment is still being processed.')),
-            ]);
-        } catch (Throwable $e) {
-            error_log('[ADMIN PAYSTACK VERIFY ERROR] ' . $e->getMessage());
-            json_response([
-                'success' => false,
-                'status' => 'verification_pending',
-                'message' => 'We are still confirming the payment. Please wait a moment.'
-            ], 202);
-        }
-    }
-
-    public function paystackStatus(string $reference): void
-    {
-        $reference = trim($reference);
-        $paymentService = PaymentService::make();
-        $payment = $paymentService->findByReference($reference);
-
-        if (!$payment || ($payment['gateway'] ?? '') !== 'paystack') {
-            json_response(['success' => false, 'status' => 'not_found'], 404);
-        }
-
-        $booking = BookingService::make()->find((int)$payment['booking_id']);
-        $owned = $booking && $this->bookingOwnedOrToken($booking, trim((string)($_GET['public_token'] ?? '')));
-        if (!$owned) {
-            json_response(['success' => false, 'status' => 'forbidden'], 403);
-        }
-
-        try {
-            if (($payment['status'] ?? '') === 'pending') {
-                $verified = (new PaystackClient())->verify($reference);
-                $this->processPaystackVerification(
-                    $payment,
-                    $verified,
-                    json_encode(['source' => 'browser_verify', 'data' => $verified], JSON_UNESCAPED_SLASHES)
-                );
-                $payment = $paymentService->findByReference($reference) ?: $payment;
-                $booking = BookingService::make()->find((int)$payment['booking_id']) ?: $booking;
-            }
-
-            json_response([
-                'success' => true,
-                'status' => (string)$payment['status'],
-                'booking_status' => (string)($booking['status'] ?? 'pending'),
-                'reference' => (string)$payment['reference'],
-                'channel' => (string)($payment['channel'] ?? ''),
-                'message' => $payment['status'] === 'completed'
-                    ? 'Payment confirmed.'
-                    : ((string)($payment['result_desc'] ?? 'Payment is still being processed.')),
-            ]);
-        } catch (Throwable $e) {
-            error_log('[PAYSTACK BROWSER VERIFY ERROR] ' . $e->getMessage());
-            json_response([
-                'success' => false,
-                'status' => 'verification_pending',
-                'message' => 'We are still confirming the payment. Please wait a moment and try again.'
-            ], 202);
-        }
-    }
-
-    public function paystackCallback(): void
-    {
-        $reference = trim((string)($_GET['reference'] ?? ''));
-        if ($reference === '') {
-            redirect('book/confirmation');
-            return;
-        }
-
-        $paymentService = PaymentService::make();
-        $payment = $paymentService->findByReference($reference);
-
-        if (!$payment || ($payment['gateway'] ?? '') !== 'paystack') {
-            redirect('book/confirmation');
-            return;
-        }
-
-        try {
-            $data = (new PaystackClient())->verify($reference);
-            $this->processPaystackVerification($payment, $data, json_encode([
-                'source' => 'callback',
-                'data' => $data,
-            ], JSON_UNESCAPED_SLASHES));
-
-            redirect('book/confirmation?id=' . (int)$payment['booking_id']);
-        } catch (Throwable $e) {
-            error_log('[PAYSTACK CALLBACK ERROR] ' . $e->getMessage());
-            redirect('book/confirmation?id=' . (int)$payment['booking_id']);
-        }
-    }
-
-    public function paystackWebhook(): void
-    {
-        $raw = file_get_contents('php://input') ?: '';
-        $signature = (string)($_SERVER['HTTP_X_PAYSTACK_SIGNATURE'] ?? '');
-
-        if (!(new PaystackClient())->isValidWebhookSignature($raw, $signature)) {
-            http_response_code(401);
-            echo 'Invalid signature';
-            return;
-        }
-
-        $payload = json_decode($raw, true);
-        if (!is_array($payload)) {
-            http_response_code(400);
-            echo 'Invalid payload';
-            return;
-        }
-
-        $event = (string)($payload['event'] ?? '');
-        $data = $payload['data'] ?? [];
-        $reference = trim((string)($data['reference'] ?? ''));
-
-        if ($event === 'charge.success' && $reference !== '') {
-            $payment = PaymentService::make()->findByReference($reference);
-
-            if ($payment && ($payment['gateway'] ?? '') === 'paystack') {
-                try {
-                    // Verify server-to-server as a second layer before changing
-                    // the booking/payment state.
-                    $verified = (new PaystackClient())->verify($reference);
-                    $this->processPaystackVerification(
-                        $payment,
-                        $verified,
-                        $raw
-                    );
-                } catch (Throwable $e) {
-                    error_log('[PAYSTACK WEBHOOK VERIFY ERROR] ' . $e->getMessage());
-                    http_response_code(500);
-                    echo 'Verification failed';
-                    return;
-                }
-            }
-        }
-
-        http_response_code(200);
-        echo 'OK';
-    }
-
-    private function processPaystackVerification(
-        array $payment,
-        array $data,
-        string $rawPayload
-    ): void {
-        $status = strtolower((string)($data['status'] ?? ''));
-        $currency = strtoupper((string)($data['currency'] ?? ''));
-        $expectedAmount = (int)round((float)$payment['amount'] * 100);
-        $paidAmount = (int)($data['amount'] ?? 0);
-
-        if ($currency !== strtoupper(PAYSTACK_CURRENCY)) {
-            PaymentService::make()->markPaystackFailed(
-                (string)$payment['reference'],
-                'currency_mismatch',
-                'Payment currency does not match the booking.',
-                $rawPayload
-            );
-            return;
-        }
-
-        if ($paidAmount !== $expectedAmount) {
-            PaymentService::make()->markPaystackFailed(
-                (string)$payment['reference'],
-                'amount_mismatch',
-                'Payment amount does not match the required booking payment.',
-                $rawPayload
-            );
-            return;
-        }
-
-        if ($status !== 'success') {
-            // Paystack has non-terminal states such as pending, ongoing and
-            // processing. Keep those payments pending. Only terminal states
-            // should close an attempt as failed.
-            if (in_array($status, ['failed', 'abandoned', 'reversed'], true)) {
-                PaymentService::make()->markPaystackFailed(
-                    (string)$payment['reference'],
-                    $status,
-                    (string)($data['gateway_response'] ?? 'Payment was not successful.'),
-                    $rawPayload
-                );
-            }
-            return;
-        }
-
-        $paymentService = PaymentService::make();
-        $completedNow = $paymentService->markPaystackCompleted(
-            (string)$payment['reference'],
-            (string)($data['channel'] ?? 'unknown'),
-            $data,
-            $rawPayload
-        );
-
-        // Re-read the payment because a webhook and browser verification can
-        // race each other. Either request may perform the transition, but both
-        // must converge on the same completed booking state.
-        $completedPayment = $paymentService->findByReference((string)$payment['reference']);
-        if (!$completedPayment || ($completedPayment['status'] ?? '') !== 'completed') {
-            return;
-        }
-
-        $bookingService = BookingService::make();
-        $booking = $bookingService->find((int)$payment['booking_id']);
-
-        // A deposit payment confirms a pending booking. A balance payment made
-        // during handover must never move an already ongoing rental backwards.
-        if ($booking && $booking['status'] === 'pending') {
-            $bookingService->updateStatus((int)$payment['booking_id'], 'confirmed');
-            $booking = $bookingService->find((int)$payment['booking_id']) ?: $booking;
-        }
-
-        // Only the request that changed pending -> completed sends notifications.
-        if ($completedNow && $booking) {
-            NotificationService::make()->notifyPaymentReceived($booking, $completedPayment);
-            NotificationService::make()->notifyAdminPaymentReceived($booking, $completedPayment);
-        }
-    }
-
 }

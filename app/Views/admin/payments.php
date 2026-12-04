@@ -4,7 +4,7 @@
   <div>
     <span class="section-eyebrow">FINANCE</span>
     <h2>Payments</h2>
-    <p>Every payment attempt across the active Paystack gateway, with each payment's purpose clearly identified.</p>
+    <p>Every M-Pesa payment attempt, with each payment's purpose clearly identified.</p>
   </div>
   <div class="ops-toolbar-actions">
     <a href="<?= base_url('admin/payments?needs_verification=1') ?>" class="btn <?= $filters['needs_verification'] ? 'btn-primary' : 'btn-outline' ?>">
@@ -34,7 +34,9 @@
     <div class="form-group"><label for="gateway">Gateway</label>
       <select id="gateway" name="gateway">
         <option value="">All gateways</option>
-        <option value="paystack" <?= $filters['gateway'] === 'paystack' ? 'selected' : '' ?>>Paystack</option>
+        <option value="kopokopo" <?= $filters['gateway'] === 'kopokopo' ? 'selected' : '' ?>>M-Pesa (Kopo Kopo)</option>
+        <option value="manual" <?= $filters['gateway'] === 'manual' ? 'selected' : '' ?>>Manual M-Pesa</option>
+        <option value="paystack" <?= $filters['gateway'] === 'paystack' ? 'selected' : '' ?>>Paystack (old)</option>
       </select>
     </div>
     <div class="form-group"><label for="from">From</label><input type="date" id="from" name="from" value="<?= e($filters['from']) ?>"></div>
@@ -62,7 +64,6 @@
         <tbody>
         <?php foreach ($payments as $p): ?>
           <?php
-            $isPaystack = ($p['gateway'] ?? '') === 'paystack';
             $isManual = ($p['payment_method'] ?? '') === 'manual';
             $purpose = ($p['payment_purpose'] ?? '') === 'balance'
               || str_starts_with((string)($p['reference'] ?? ''), 'KAHUNA-BAL-')
@@ -71,10 +72,7 @@
                 || str_starts_with((string)($p['reference'] ?? ''), 'KAHUNA-BK-')
                 ? 'Booking deposit'
                 : 'Payment');
-            $gatewayLabel = $isPaystack
-              ? 'Paystack' . (!empty($p['channel']) ? ' (' . ucwords(str_replace('_',' ',$p['channel'])) . ')' : '')
-              : ($isManual ? 'Manual M-Pesa' : 'M-Pesa STK');
-            $refValue = $isPaystack ? ($p['reference'] ?? '') : ($p['mpesa_receipt_number'] ?? '');
+            [$gatewayLabel, , $refValue] = payment_method_info($p);
             $needsVerify = $isManual && $p['status'] === 'pending' && !empty($p['mpesa_receipt_number']);
           ?>
           <tr data-scope="payment-row">

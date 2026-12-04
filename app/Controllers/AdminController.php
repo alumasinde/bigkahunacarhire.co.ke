@@ -796,8 +796,7 @@ final class AdminController
             'snapshot'=>$snapshot,
             'paidAmount'=>$paidAmount,
             'remainingBalance'=>$remainingBalance,
-            'paystackEnabled'=>PAYSTACK_ENABLED && PAYSTACK_PUBLIC_KEY !== '' && PAYSTACK_SECRET_KEY !== '' && setting('paystack','enabled','1') === '1',
-            'paystackPublicKey'=>PAYSTACK_PUBLIC_KEY,
+            'mpesaEnabled'=>PaymentController::promptAvailable(),
             'lateGraceMinutes'=>(int)setting('rental','late_return_grace_minutes','30'),
             'extraMileageRate'=>(float)setting('rental','extra_mileage_rate_per_km','0'),
         ]);
@@ -1561,7 +1560,6 @@ final class AdminController
             'seo'                => ['title' => 'Settings | Admin', 'description' => '', 'keywords' => '', 'og_image' => '', 'robots' => 'noindex, nofollow'],
             'general'            => $settingsService->group('general'),
             'seoItems'           => $settingsService->group('seo'),
-            'paystackItems'      => $settingsService->group('paystack'),
             'legalItems'         => $settingsService->group('legal'),
             'notificationItems'  => $settingsService->group('notifications'),
             'websiteItems'       => $settingsService->group('website'),
@@ -1573,7 +1571,7 @@ final class AdminController
     {
         return match ($group) {
             'website', 'seo'         => 'website',
-            'paystack', 'pricing'    => 'payments',
+            'payments', 'pricing'    => 'payments',
             'booking'                => 'rentals',
             'notifications'          => 'notifications',
             'legal', 'rental'        => 'rentals',
@@ -1745,6 +1743,16 @@ final class AdminController
                 redirect('admin/settings#payments');
             }
             $values = $clean;
+        }
+        if ($group === 'payments') {
+            $values = [
+                'enabled' => ($values['enabled'] ?? '0') === '1' ? '1' : '0',
+                'deposit_percentage' => (string) max(1, min(100, (int) ($values['deposit_percentage'] ?? 30))),
+                'checkout_description' => mb_substr(trim((string) ($values['checkout_description'] ?? '')), 0, 300),
+            ];
+            if ($values['enabled'] === '1' && !KopoKopoService::configured()) {
+                $warning = 'Saved, but M-Pesa prompts will not work yet: add the KOPOKOPO_* keys to .env.';
+            }
         }
         if ($group === 'booking') {
             $values = [
