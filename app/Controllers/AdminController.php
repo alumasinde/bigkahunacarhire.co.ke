@@ -236,7 +236,7 @@ final class AdminController
             flash('success', 'Car updated successfully.');
         } else {
             $savedId = $carService->create($data);
-            flash('success', 'Car added successfully.');
+            flash('success', 'Car added. You can now add gallery photos below.');
         }
 
         // Extra gallery photos (multi-file input: gallery_images[])
@@ -265,7 +265,9 @@ final class AdminController
             flash('error', 'Some photos were not saved. ' . implode(' ', array_slice($uploadErrors, 0, 5)));
         }
 
-        redirect('admin/cars/' . $savedId . '/edit');
+        // Edits go back to the fleet list; a new car stays open so gallery
+        // photos (which need a saved car) can be added straight away.
+        redirect($id ? 'admin/cars' : 'admin/cars/' . $savedId . '/edit');
     }
 
     public function deleteCarImage(int $imageId): void
@@ -290,6 +292,71 @@ final class AdminController
             redirect('admin/cars/' . (int) $image['car_id'] . '/edit');
         }
         flash('error', 'Photo not found.');
+        redirect('admin/cars');
+    }
+
+    /**
+     * Fleet list switch: puts a car live on the website (available) or back
+     * to draft. Cars on hire, in maintenance or retired are left alone.
+     */
+    public function toggleCarVisibility(int $id): void
+    {
+        Auth::requirePermission('cars.manage');
+        if (!verify_csrf()) {
+            flash('error', 'Session expired. Please try again.');
+            redirect('admin/cars');
+        }
+        $car = CarService::make()->find($id);
+        if (!$car) {
+            flash('error', 'Car not found.');
+            redirect('admin/cars');
+        }
+        if (!in_array($car['status'], ['available', 'draft'], true)) {
+            $state = ['booked' => 'on hire', 'maintenance' => 'in maintenance', 'retired' => 'retired'][$car['status']] ?? $car['status'];
+            flash('error', $car['name'] . ' is ' . $state . ', so it cannot be switched here. Change its status from the car edit page.');
+            redirect('admin/cars');
+        }
+        $goLive = $car['status'] === 'draft';
+        $newStatus = $goLive ? 'available' : 'draft';
+        Database::connection()->prepare('UPDATE cars SET status = :s WHERE id = :id AND status = :old')
+            ->execute([':s' => $newStatus, ':id' => $id, ':old' => $car['status']]);
+        AuditService::make()->log('car.visibility', $car['name'] . ($goLive ? ' put live on the website.' : ' moved to draft (hidden from the website).'), null, 'car', $id);
+        $note = '';
+        if ($goLive && empty($car['image_path'])) $note .= ' It has no photo yet, so customers will see a placeholder.';
+        if ($goLive && ($car['pricing_mode'] ?? 'fixed') !== 'quote' && (float) $car['price_per_day'] <= 0) $note .= ' It has no daily price, so customers will be asked to request a quote.';
+        flash($goLive && $note ? 'warning' : 'success', $car['name'] . ($goLive ? ' is now live on the website.' : ' is now a draft and hidden from customers.') . $note);
+        redirect('admin/cars');
+    }
+
+    /** Fleet list switch: shows or hides a car in the homepage "featured" section. */
+    public function toggleCarFeatured(int $id): void
+    {
+        Auth::requirePermission('cars.manage');
+        if (!verify_csrf()) {
+            flash('error', 'Session expired. Please try again.');
+            redirect('admin/cars');
+        }
+        $car = CarService::make()->find($id);
+        if (!$car) {
+            flash('error', 'Car not found.');
+            redirect('admin/cars');
+        }
+        $featured = empty($car['featured']) ? 1 : 0;
+        $db = Database::connection();
+        $db->prepare('UPDATE cars SET featured = :f WHERE id = :id')->execute([':f' => $featured, ':id' => $id]);
+        AuditService::make()->log('car.featured', $car['name'] . ($featured ? ' featured on the homepage.' : ' removed from the homepage featured list.'), null, 'car', $id);
+
+        $message = $car['name'] . ($featured ? ' is now featured.' : ' is no longer featured.');
+        if ($featured) {
+            if (!in_array($car['status'], ['available', 'booked', 'maintenance'], true)) {
+                $message .= ' It will appear on the homepage once it is live (it is ' . $car['status'] . ' now).';
+            }
+            $liveFeatured = (int) $db->query("SELECT COUNT(*) FROM cars WHERE featured = 1 AND status NOT IN ('retired','draft')")->fetchColumn();
+            if ($liveFeatured > 6) {
+                $message .= ' Note: ' . $liveFeatured . ' live cars are featured, but the homepage shows only the 6 newest.';
+            }
+        }
+        flash('success', $message);
         redirect('admin/cars');
     }
 

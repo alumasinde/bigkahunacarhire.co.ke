@@ -25,6 +25,11 @@ final class Database
                     PDO::ATTR_DEFAULT_FETCH_MODE  => PDO::FETCH_ASSOC,
                     PDO::ATTR_EMULATE_PREPARES    => false,
                 ]);
+                // Run MySQL on the same clock as PHP (Africa/Nairobi, +03:00).
+                // Times saved by PHP (pickup dates, publish dates) are compared
+                // with NOW(); on hosts where MySQL runs on UTC or US time those
+                // checks were hours out (guides stayed hidden, reminders early).
+                self::$instance->exec("SET time_zone = '" . date('P') . "'");
             } catch (PDOException $e) {
                 // Never leak raw DB errors to the browser in production
                 error_log('[DB CONNECTION ERROR] ' . $e->getMessage());
