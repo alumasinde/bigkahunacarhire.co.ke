@@ -155,17 +155,14 @@
     <div class="form-group">
       <label for="gallery_images">Additional Gallery Photos</label>
       <input type="file" id="gallery_images" name="gallery_images[]" accept="image/jpeg,image/png,image/webp" multiple <?= !$car ? 'disabled title="Save the car first, then add gallery photos"' : '' ?>>
-      <small style="color:var(--color-text-faint);">Select multiple photos to add them to this car's gallery, shown on its detail page.</small>
+      <small style="color:var(--color-text-faint);">Select multiple photos to add them to this car's gallery, shown on its detail page. Phone photos are fine: they are resized automatically.</small>
 
       <?php if (!empty($gallery)): ?>
         <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:12px;">
           <?php foreach ($gallery as $img): ?>
             <div style="position:relative;">
               <img src="<?= e(car_image_best_variant($img['image_path'], 480)) ?>" alt="" style="width:110px;height:80px;object-fit:cover;border-radius:8px;">
-              <form action="<?= base_url('admin/cars/images/' . (int) $img['id'] . '/delete') ?>" method="post" style="position:absolute;top:-8px;right:-8px;" onsubmit="return confirm('Remove this photo?');">
-                <?= csrf_field() ?>
-                <button type="submit" class="btn btn-danger btn-sm" style="padding:2px 8px;border-radius:50%;" aria-label="Remove photo"><i class="fa-solid fa-xmark"></i></button>
-              </form>
+              <button type="submit" form="delete-photo-<?= (int) $img['id'] ?>" class="btn btn-danger btn-sm" style="position:absolute;top:-8px;right:-8px;padding:2px 8px;border-radius:50%;" aria-label="Remove photo"><i class="fa-solid fa-xmark"></i></button>
             </div>
           <?php endforeach; ?>
         </div>
@@ -185,9 +182,52 @@
       </div>
     </div>
 
-    <button type="submit" class="btn btn-primary"><i class="fa-solid fa-floppy-disk"></i> Save Car</button>
+    <p id="car-upload-status" class="card-muted-text" role="status" aria-live="polite" hidden></p>
+    <button type="submit" class="btn btn-primary" id="car-save-btn"><i class="fa-solid fa-floppy-disk"></i> Save Car</button>
     <a href="<?= base_url('admin/cars') ?>" class="btn btn-outline">Cancel</a>
   </form>
+
+  <?php /* Photo delete forms live outside the car form: forms cannot be nested. */ ?>
+  <?php foreach ($gallery ?? [] as $img): ?>
+    <form id="delete-photo-<?= (int) $img['id'] ?>" action="<?= base_url('admin/cars/images/' . (int) $img['id'] . '/delete') ?>" method="post" hidden onsubmit="return confirm('Remove this photo?');">
+      <?= csrf_field() ?>
+    </form>
+  <?php endforeach; ?>
 </div>
+<?php
+$toBytes = static function (string $v): int {
+    $n = (int) $v;
+    return $n * match (strtolower(substr(trim($v), -1))) { 'g' => 1073741824, 'm' => 1048576, 'k' => 1024, default => 1 };
+};
+$uploadLimits = [
+    'post' => $toBytes((string) ini_get('post_max_size')),
+    'file' => min($toBytes((string) ini_get('upload_max_filesize')), 8 * 1048576),
+    'count' => (int) ini_get('max_file_uploads'),
+];
+?>
+<script>
+(function () {
+  var form = document.getElementById('car-save-btn').form;
+  var limits = <?= json_encode($uploadLimits) ?>;
+  var status = document.getElementById('car-upload-status');
+  var mb = function (b) { return (b / 1048576).toFixed(1).replace(/\.0$/, '') + ' MB'; };
+  form.addEventListener('submit', function (ev) {
+    var files = [];
+    form.querySelectorAll('input[type=file]').forEach(function (input) { Array.prototype.push.apply(files, input.files || []); });
+    var total = 0, problem = '';
+    files.forEach(function (f) { total += f.size; if (!problem && f.size > limits.file) problem = f.name + ' is ' + mb(f.size) + '; each photo must be under ' + mb(limits.file) + '.'; });
+    if (!problem && limits.count > 0 && files.length > limits.count) problem = 'You selected ' + files.length + ' photos; the server accepts ' + limits.count + ' per save. Save in smaller batches.';
+    if (!problem && limits.post > 0 && total > limits.post * 0.95) problem = 'These photos add up to ' + mb(total) + ', more than the server accepts in one save (' + mb(limits.post) + '). Save them in smaller batches.';
+    if (problem) { ev.preventDefault(); alert(problem); return; }
+    var btn = document.getElementById('car-save-btn');
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Saving…';
+    if (files.length) {
+      status.hidden = false;
+      status.textContent = 'Uploading and optimising ' + files.length + ' photo' + (files.length > 1 ? 's' : '') + ' (' + mb(total) + '). This can take up to a minute; please keep this page open.';
+    }
+  });
+})();
+</script>
 
 <?php view('admin/layout-footer'); ?>

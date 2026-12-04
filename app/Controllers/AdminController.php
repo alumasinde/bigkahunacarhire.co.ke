@@ -196,6 +196,14 @@ final class AdminController
     public function saveCar(): void
     {
         Auth::requirePermission('cars.manage');
+        // Photos bigger than post_max_size arrive as an empty request; say so
+        // instead of the misleading "Session expired".
+        $postLimit = trim((string) ini_get('post_max_size'));
+        $postBytes = (int) $postLimit * match (strtolower(substr($postLimit, -1))) { 'g' => 1073741824, 'm' => 1048576, 'k' => 1024, default => 1 };
+        if (empty($_POST) && $postBytes > 0 && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > $postBytes) {
+            flash('error', 'Those photos were too large to send in one save (limit ' . $postLimit . 'B). Please add them in smaller batches.');
+            redirect('admin/cars');
+        }
         if (!verify_csrf()) {
             flash('error', 'Session expired.');
             redirect('admin/cars');
