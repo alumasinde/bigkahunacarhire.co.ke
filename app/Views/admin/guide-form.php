@@ -5,7 +5,7 @@ $publishedAt = !empty($g['published_at']) ? date('Y-m-d\TH:i', strtotime($g['pub
 ?>
 
 <div class="card">
-  <form action="<?= base_url('admin/guides/save') ?>" method="post" enctype="multipart/form-data">
+  <form action="<?= base_url('admin/guides/save') ?>" method="post" enctype="multipart/form-data" data-image-upload data-limits='<?= e(json_encode(upload_limits())) ?>'>
     <?= csrf_field() ?>
     <?php if ($id): ?><input type="hidden" name="id" value="<?= (int) $id ?>"><?php endif; ?>
 
@@ -35,7 +35,8 @@ $publishedAt = !empty($g['published_at']) ? date('Y-m-d\TH:i', strtotime($g['pub
     <div class="form-row">
       <div class="form-group">
         <label for="cover_image">Cover photo</label>
-        <input type="file" id="cover_image" name="cover_image" accept="image/jpeg,image/png,image/webp">
+        <input type="file" id="cover_image" name="cover_image" accept="image/jpeg,image/png,image/webp" data-compress>
+          <p class="card-muted-text" role="status" aria-live="polite" data-upload-status hidden></p>
         <small style="color:var(--color-text-faint);">Landscape, at least 1200 px wide. Fast WebP versions are made automatically.</small>
         <?php if (!empty($g['cover_image'])): ?>
           <div style="margin-top:8px;"><img src="<?= e(car_image_url($g['cover_image'])) ?>" alt="" style="max-width:220px;border-radius:8px;"><br>
@@ -77,10 +78,11 @@ $publishedAt = !empty($g['published_at']) ? date('Y-m-d\TH:i', strtotime($g['pub
       </div>
     </div>
 
-    <button type="submit" class="btn btn-primary"><i class="fa-solid fa-floppy-disk"></i> Save Guide</button>
+    <button type="submit" class="btn btn-primary" data-save-button><i class="fa-solid fa-floppy-disk"></i> Save Guide</button>
     <?php if ($id && !empty($g['slug'])): ?><a href="<?= base_url('guides/' . e($g['slug'])) ?>" class="btn btn-outline" target="_blank" rel="noopener"><i class="fa-solid fa-eye"></i> Preview</a><?php endif; ?>
     <a href="<?= base_url('admin/guides') ?>" class="btn btn-outline">Back to guides</a>
   </form>
 </div>
 
+<script src="<?= asset('js/admin-image-upload.js') ?>"></script>
 <?php view('admin/layout-footer'); ?>

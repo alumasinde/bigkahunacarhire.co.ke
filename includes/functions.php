@@ -364,3 +364,22 @@ function view(string $viewPath, array $data = []): void
     extract($data, EXTR_SKIP);
     require APP_ROOT . '/app/Views/' . $viewPath . '.php';
 }
+
+/**
+ * The server's upload limits in bytes, for the admin photo forms:
+ * post = whole request, file = one file (capped at the 8 MB image limit),
+ * count = files per request.
+ */
+function upload_limits(): array
+{
+    $toBytes = static function (string $v): int {
+        $v = trim($v);
+        $n = (int) $v;
+        return $n * match (strtolower(substr($v, -1))) { 'g' => 1073741824, 'm' => 1048576, 'k' => 1024, default => 1 };
+    };
+    return [
+        'post' => $toBytes((string) ini_get('post_max_size')),
+        'file' => min($toBytes((string) ini_get('upload_max_filesize')), 8 * 1048576),
+        'count' => (int) ini_get('max_file_uploads'),
+    ];
+}
