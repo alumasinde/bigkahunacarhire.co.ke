@@ -35,6 +35,13 @@ final class FleetController
         $carService = CarService::make();
         $car = $carService->findBySlug($slug);
 
+        // Draft cars are unpublished: visitors get "not found", while signed-in
+        // staff who can view cars see a preview with a draft notice.
+        $isDraftPreview = $car && $car['status'] === 'draft' && Auth::check() && Auth::can('cars.view');
+        if ($car && $car['status'] === 'draft' && !$isDraftPreview) {
+            $car = null;
+        }
+
         if (!$car) {
             http_response_code(404);
             view('404', ['seo' => ['title' => 'Car Not Found | Big Kahuna Car Hire', 'description' => 'The requested vehicle could not be found.', 'keywords' => '', 'og_image' => '', 'robots' => 'noindex, nofollow']]);
@@ -46,13 +53,13 @@ final class FleetController
         $category = trim((string)($car['category_name'] ?? ''));
         $defaultTitle = $name . ' Hire in ' . ($location ?: 'Kenya') . ' | Big Kahuna Car Hire';
         $defaultDescription = sprintf(
-            '%s %s hire in %s. %d seats, %s transmission. From %s per day. View specifications and book with Big Kahuna Car Hire.',
+            '%s %s hire in %s. %d seats, %s transmission. %s. View specifications and book with Big Kahuna Car Hire.',
             $name,
             $category,
             $location ?: 'Kenya',
             (int)$car['seats'],
             ucfirst((string)$car['transmission']),
-            money($car['price_per_day'])
+            car_is_quote($car) ? 'Price on request' : 'From ' . money($car['price_per_day']) . ' per day'
         );
 
         view('car-detail', [
@@ -61,10 +68,11 @@ final class FleetController
                 'description' => $car['meta_description'] ?: $defaultDescription,
                 'keywords' => '',
                 'og_image' => $car['image_path'] ?: setting('seo', 'og_image'),
-                'robots' => $car['status'] === 'retired' ? 'noindex, nofollow' : 'index, follow',
+                'robots' => in_array($car['status'], ['retired', 'draft'], true) ? 'noindex, nofollow' : 'index, follow',
                 'schema_type' => 'Product',
             ],
             'car' => $car,
+            'isDraftPreview' => $isDraftPreview,
             'gallery' => $carService->gallery((int)$car['id']),
         ]);
     }

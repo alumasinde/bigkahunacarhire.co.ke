@@ -85,6 +85,10 @@ if ($errors) {
                 <?php endforeach; ?>
               </div>
               <?php if (!empty($errors['car_id'])): ?><span class="field-error"><?= e($errors['car_id']) ?></span><?php endif; ?>
+              <div class="booking-price-estimate" id="booking-price-estimate" role="status" aria-live="polite" hidden>
+                <i class="fa-solid fa-tag" aria-hidden="true"></i>
+                <div><strong id="estimate-headline"></strong><span id="estimate-detail"></span></div>
+              </div>
             </div>
 
             <div class="booking-v2-fieldset">
@@ -230,7 +234,7 @@ if ($errors) {
   }
   function resetFleetAvailability(){
     cars.forEach(function(card){
-      var unavailable=['maintenance','retired'].indexOf(card.dataset.fleetStatus)!==-1;
+      var unavailable=['maintenance','retired','draft'].indexOf(card.dataset.fleetStatus)!==-1;
       setCarAvailability(card, unavailable ? {available:false,reason:'Temporarily unavailable'} : {available:true,checked:false});
     });
   }
@@ -314,7 +318,33 @@ if ($errors) {
     var group=field.closest('.form-group');
     if(group)group.classList.toggle('is-optional',withDriver);
   }
+  // Plain-language price message under the car list, e.g.
+  // "Toyota Harrier will cost you KES 33,000 for 3 days".
+  function updateEstimate(){
+    var box=el('booking-price-estimate'),car=selectedCar();
+    if(!box)return;
+    if(!car){box.hidden=true;return;}
+    var name=car.dataset.name||'This car',price=Number(car.dataset.price||0),fee=Number(car.dataset.chauffeurFee||0),d=days();
+    var withDriver=document.querySelector('input[name="driver_option"]:checked')?.value==='with_driver';
+    var headline,detail;
+    box.classList.toggle('is-quote',isQuoteCar(car));
+    if(isQuoteCar(car)){
+      headline=name+' is priced on request.';
+      detail='Send your trip details and we will reply with a quotation before any payment.';
+    }else if(!d){
+      headline=name+' costs '+money(price+(withDriver?fee:0))+' per day'+(withDriver&&fee>0?' with a chauffeur':'')+'.';
+      detail='Choose your pickup and return dates below to see your total.';
+    }else{
+      var total=d*(price+(withDriver?fee:0));
+      headline=name+' will cost you '+money(total)+' for '+d+' day'+(d===1?'':'s')+'.';
+      detail=money(price)+'/day × '+d+(withDriver&&fee>0?' + chauffeur '+money(fee)+'/day':'')+' · Deposit to secure it: '+money(total*depositPct/100)+'. Final price is confirmed by our team.';
+    }
+    el('estimate-headline').textContent=headline;
+    el('estimate-detail').textContent=detail;
+    box.hidden=false;
+  }
   function updateSummary(){
+    updateEstimate();
     var car=selectedCar();
     if(!car){el('summary-empty').hidden=false;el('summary-content').hidden=true;return;}
     var price=Number(car.dataset.price||0),fee=Number(car.dataset.chauffeurFee||0),d=days();

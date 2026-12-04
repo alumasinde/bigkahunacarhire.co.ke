@@ -64,6 +64,7 @@ if(empty(setting('seo','google_site_verification'))) $goLiveIssues[]='Google Sea
     <div><i class="fa-solid fa-circle-check"></i><strong><?= (int)$fleetStats['available'] ?></strong><span>Available</span></div>
     <div><i class="fa-solid fa-road"></i><strong><?= (int)$fleetStats['booked'] ?></strong><span>On Rental</span></div>
     <div><i class="fa-solid fa-screwdriver-wrench"></i><strong><?= (int)$fleetStats['maintenance'] ?></strong><span>Maintenance</span></div>
+    <?php if (!empty($fleetStats['draft'])): ?><div><i class="fa-solid fa-eye-slash"></i><strong><?= (int)$fleetStats['draft'] ?></strong><span>Drafts</span></div><?php endif; ?>
     <div><i class="fa-solid fa-triangle-exclamation"></i><strong><?= count($fleetAlerts) ?></strong><span>Fleet Alerts</span></div>
   </div>
 </div>

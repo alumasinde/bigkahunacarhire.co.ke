@@ -29,7 +29,7 @@ final class BookingService
             // overlap check below can't see it. Block it outright rather
             // than letting a customer book (and pay a deposit for) a car
             // that isn't coming back into service on a known date.
-            if (in_array($car['status'], ['maintenance', 'retired'], true)) {
+            if (in_array($car['status'], ['maintenance', 'retired', 'draft'], true)) {
                 throw new RuntimeException('This vehicle is not currently available for booking. Please choose another vehicle.');
             }
 
@@ -544,7 +544,7 @@ final class BookingService
         $stmt = $this->db->prepare(
             "SELECT c.id, c.status,
                     CASE
-                        WHEN c.status IN ('maintenance','retired') THEN 1
+                        WHEN c.status IN ('maintenance','retired','draft') THEN 1
                         WHEN EXISTS (
                             SELECT 1
                             FROM bookings b
@@ -556,7 +556,7 @@ final class BookingService
                         ELSE 0
                     END AS unavailable
              FROM cars c
-             WHERE c.status <> 'retired'
+             WHERE c.status NOT IN ('retired','draft')
              ORDER BY c.featured DESC, c.price_per_day ASC, c.id ASC"
         );
         $stmt->execute([

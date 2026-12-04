@@ -1556,3 +1556,4 @@ body:not(.admin-body) .bk-detail-booking .bk-detail-price-quote { font-size: 1.5
 body:not(.admin-body) .bk-detail-booking .bk-detail-quote-text { color: #4F5557; font-size: .86rem; line-height: 1.55; margin: -6px 0 14px; }
 body:not(.admin-body) .bk-status-note { margin: -10px 0 16px; font-size: .76rem; color: #4F5557; }
 .consent-bar p a{color:#E3B33C;text-decoration:underline;text-underline-offset:2px}.consent-bar p a:hover{color:#fff}
+.bk-draft-preview{background:#46507A;color:#fff;font-size:.82rem;padding:10px 0}.bk-draft-preview a{color:#E3B33C;font-weight:700;margin-left:6px}.bk-draft-preview i{margin-right:6px}

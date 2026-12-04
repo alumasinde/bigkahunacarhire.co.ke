@@ -40,6 +40,11 @@ if (!empty($car['image_path'])) {
 ?>
 <script type="application/ld+json"><?= json_encode($carJsonLd, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?></script>
 
+<?php if (!empty($isDraftPreview)): ?>
+<div class="bk-draft-preview" role="note">
+  <div class="container"><i class="fa-solid fa-eye-slash"></i> <strong>Draft preview.</strong> Only signed-in staff can see this page. Customers get "not found" until you set the status to Available. <a href="<?= base_url('admin/cars/' . (int) $car['id'] . '/edit') ?>">Edit car</a></div>
+</div>
+<?php endif; ?>
 <div class="bk-detail-hero">
   <div class="container">
     <div class="breadcrumb"><a href="<?= base_url('/') ?>"><?= e($w('nav_home_label','Home')) ?></a> <span aria-hidden="true">/</span> <a href="<?= base_url('fleet') ?>"><?= e($w('nav_fleet_label','Fleet')) ?></a> <span aria-hidden="true">/</span> <span><?= e($car['name']) ?></span></div>

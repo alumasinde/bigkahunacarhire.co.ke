@@ -194,7 +194,7 @@ final class HomeController
         }
 
         foreach ($cars as $car) {
-            if (($car['status'] ?? '') === 'retired') continue;
+            if (in_array($car['status'] ?? '', ['retired', 'draft'], true)) continue;
             $lastmod = !empty($car['updated_at']) ? date('Y-m-d', strtotime($car['updated_at'])) : '';
             echo '  <url><loc>' . e(base_url('fleet/' . $car['slug'])) . '</loc><changefreq>weekly</changefreq>';
             if ($lastmod) echo '<lastmod>' . e($lastmod) . '</lastmod>';

@@ -105,3 +105,4 @@ table.data-table tr:hover td { background: #FAFBFB; }
 .settings-tab:focus-visible { outline: 3px solid rgba(227,179,60,.45); outline-offset: 2px; }
 [data-settings-tab][hidden] { display: none !important; }
 @media (max-width: 720px) { .settings-tabs { flex-wrap: nowrap; overflow-x: auto; } }
+.badge-draft { background: #EEF0F7; color: #46507A; }

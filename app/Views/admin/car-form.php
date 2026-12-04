@@ -119,11 +119,19 @@
         <?php if (($car['status'] ?? '') === 'booked'): ?>
           <option value="booked" selected>On hire (set by handover)</option>
         <?php endif; ?>
-        <?php foreach (['available','maintenance','retired'] as $st): ?>
-          <option value="<?= $st ?>" <?= ($car['status'] ?? '') === $st ? 'selected' : '' ?>><?= ucfirst($st) ?></option>
+        <?php
+          // New cars start as drafts so they stay hidden until they're ready.
+          $currentStatus = $car['status'] ?? 'draft';
+          $statusLabels = ['draft' => 'Draft (hidden from the website)', 'available' => 'Available', 'maintenance' => 'Maintenance', 'retired' => 'Retired'];
+        ?>
+        <?php foreach ($statusLabels as $st => $label): ?>
+          <option value="<?= $st ?>" <?= $currentStatus === $st ? 'selected' : '' ?>><?= e($label) ?></option>
         <?php endforeach; ?>
       </select>
-      <small style="color:var(--color-text-faint);">"On hire" is set automatically when you check a car out on the Handover screen, and cleared when you record its return. Customers can still book an on-hire car for other dates.</small>
+      <?php if ($car && $car['status'] === 'draft'): ?>
+        <small style="display:block;margin:6px 0;"><i class="fa-solid fa-eye-slash"></i> This car is a draft and customers can't see it. <a href="<?= base_url('fleet/' . e($car['slug'])) ?>" target="_blank" rel="noopener">Preview its page</a>, then set the status to Available to publish it.</small>
+      <?php endif; ?>
+      <small style="color:var(--color-text-faint);">"Draft" keeps a car off the website while you add photos and details. "On hire" is set automatically when you check a car out on the Handover screen, and cleared when you record its return. Customers can still book an on-hire car for other dates.</small>
     </div>
 
     <div class="form-group">

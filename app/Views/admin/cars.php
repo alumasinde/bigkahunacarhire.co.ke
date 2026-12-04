@@ -20,7 +20,7 @@
               <td><?= e($car['name']) ?><br><small style="color:var(--color-text-faint);"><?= e($car['plate_number'] ?? '') ?></small></td>
               <td><?= e($car['category_name'] ?? '—') ?></td>
               <td><?= car_is_quote($car) ? '<span class="badge badge-pending">Quote</span>' : money($car['price_per_day']) ?></td>
-              <td><span class="badge badge-<?= e($car['status']) ?>"><?= e(ucfirst($car['status'])) ?></span></td>
+              <td><span class="badge badge-<?= e($car['status']) ?>"><?= e($car['status'] === 'booked' ? 'On hire' : ucfirst($car['status'])) ?></span><?php if ($car['status'] === 'draft'): ?><br><a href="<?= base_url('fleet/' . e($car['slug'])) ?>" target="_blank" rel="noopener" style="font-size:.78rem;">Preview</a><?php endif; ?></td>
               <td><?= $car['featured'] ? '<i class="fa-solid fa-star" style="color:var(--color-accent-500);"></i>' : '—' ?></td>
               <td>
                 <?php if (Auth::can('cars.manage')): ?>

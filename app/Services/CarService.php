@@ -15,10 +15,10 @@ final class CarService
         return $this->db->query('SELECT * FROM car_categories ORDER BY name')->fetchAll();
     }
 
-    /** Total cars actively offered (excludes retired), for real homepage stats. */
+    /** Total cars actively offered (excludes retired and draft), for real homepage stats. */
     public function activeCount(): int
     {
-        return (int) $this->db->query("SELECT COUNT(*) FROM cars WHERE status != 'retired'")->fetchColumn();
+        return (int) $this->db->query("SELECT COUNT(*) FROM cars WHERE status NOT IN ('retired','draft')")->fetchColumn();
     }
 
     // ---------------------------------------------------------------
@@ -76,7 +76,7 @@ final class CarService
      * Cars selected for homepage promotion.
      *
      * "Featured" is editorial and must not disappear merely because a car is
-     * currently booked or in maintenance. Only retired cars are hidden from
+     * currently booked or in maintenance. Only retired and draft cars are hidden from
      * the public homepage. If no cars have been explicitly featured yet, we
      * fall back to the newest public fleet entries so the homepage grid never
      * renders as an empty section while the fleet contains cars.
@@ -88,7 +88,7 @@ final class CarService
         $stmt = $this->db->prepare(
             "SELECT c.*, cc.name AS category_name FROM cars c
              LEFT JOIN car_categories cc ON cc.id = c.category_id
-             WHERE c.featured = 1 AND c.status != 'retired'
+             WHERE c.featured = 1 AND c.status NOT IN ('retired','draft')
              ORDER BY c.created_at DESC
              LIMIT :limit"
         );
@@ -103,7 +103,7 @@ final class CarService
         $fallback = $this->db->prepare(
             "SELECT c.*, cc.name AS category_name FROM cars c
              LEFT JOIN car_categories cc ON cc.id = c.category_id
-             WHERE c.status != 'retired'
+             WHERE c.status NOT IN ('retired','draft')
              ORDER BY c.created_at DESC
              LIMIT :limit"
         );
@@ -120,7 +120,7 @@ final class CarService
     {
         $sql = "SELECT c.*, cc.name AS category_name, cc.slug AS category_slug
                 FROM cars c LEFT JOIN car_categories cc ON cc.id = c.category_id
-                WHERE c.status != 'retired'";
+                WHERE c.status NOT IN ('retired','draft')";
         $params = [];
 
         if (!empty($filters['category'])) {
@@ -443,7 +443,8 @@ final class CarService
              SUM(status='available') available,
              SUM(status='booked') booked,
              SUM(status='maintenance') maintenance,
-             SUM(status='retired') retired
+             SUM(status='retired') retired,
+             SUM(status='draft') draft
              FROM cars"
         )->fetch() ?: [];
         $row['maintenance_cost_month']=(float)$this->db->query(
