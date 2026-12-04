@@ -38,8 +38,10 @@ final class NotificationService
                 . "(ref <strong>{$booking['booking_ref']}</strong>), from "
                 . date('d M Y, H:i', strtotime($booking['pickup_date'])) . ' to '
                 . date('d M Y, H:i', strtotime($booking['return_date'])) . '. '
-                . 'Total: ' . booking_total_label($booking) . '.<br><br>'
+                . 'Total: ' . booking_total_label($booking)
+                . (booking_savings_note($booking) !== '' ? ' (includes ' . e(booking_savings_note($booking)) . ')' : '') . '.<br><br>'
                 . 'Our team will confirm your reservation shortly. Keep your booking reference for follow-up and payment.'
+                . (!empty($booking['public_url']) ? '<br><br><a href="' . e($booking['public_url']) . '">View your booking and pay securely</a> (keep this link private).' : '')
         );
         $sms = "Big Kahuna Car Hire: Booking {$booking['booking_ref']} received for {$booking['car_name']}. "
             . "Total " . booking_total_label($booking) . ". We'll confirm shortly.";
@@ -184,7 +186,7 @@ final class NotificationService
 
     public function notifyPickupReminder(array $booking): void
     {
-        if (empty($booking['whatsapp_opt_in']) || setting('notifications','whatsapp_enabled','0')!=='1' || setting('notifications','whatsapp_reminders_enabled','0')!=='1' || $this->whatsapp->provider()!=='cloud_api') return;
+        if (empty($booking['whatsapp_opt_in']) || setting('notifications','whatsapp_enabled','0')!=='1' || setting('notifications','whatsapp_reminders_enabled','0')!=='1' || setting('notifications','whatsapp_customer_enabled','0')!=='1' || $this->whatsapp->provider()!=='cloud_api') return;
         $template=trim((string)setting('notifications','whatsapp_template_pickup_reminder','pickup_reminder'));
         if($template==='') return;
         try{
@@ -225,6 +227,56 @@ final class NotificationService
     {
         $this->sendCustomerWhatsAppTemplate($booking,'review_request',[
             $booking['first_name'],$booking['booking_ref'],$booking['car_name']
+        ]);
+    }
+
+    /**
+     * Email + SMS asking a customer to review us after a completed rental.
+     * Sent once per booking; returns false when there is no review link or it
+     * was already sent.
+     */
+    public function notifyReviewRequestDirect(array $booking): bool
+    {
+        $links = ReviewService::make()->reviewLinks();
+        $url = $links['google'] ?: $links['tripadvisor'];
+        if ($url === '' || $this->hasSent((int)$booking['id'], 'review_request_direct')) {
+            return false;
+        }
+        $site = setting('general', 'site_name', 'Big Kahuna Car Hire');
+        $html = $this->wrapEmail(
+            "Hi " . e($booking['first_name']) . ",",
+            'Thank you for hiring the <strong>' . e($booking['car_name']) . '</strong> with us. We hope the trip went well.<br><br>'
+                . 'Would you take a minute to tell others about your experience? Your review helps travellers choose with confidence and helps us improve.<br><br>'
+                . '<a href="' . e($url) . '" style="display:inline-block;background:#0B2E3D;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:bold;">Leave a review</a>'
+                . ($links['google'] && $links['tripadvisor'] ? '<br><br>Prefer Tripadvisor? <a href="' . e($links['tripadvisor']) . '">Review us there</a>.' : '')
+        );
+        $sms = "{$site}: Thanks for renting the {$booking['car_name']}! Please leave us a quick review: {$url}";
+        $this->sendBoth($booking['email'] ?? null, $booking['phone'] ?? null, "How was your trip? — {$site}", $html, $sms, (int)$booking['id'], 'review_request_direct');
+        return true;
+    }
+
+    /**
+     * One reminder for a fixed-price booking that has not been paid yet, with
+     * a private link to the booking page where the customer can pay.
+     */
+    public function notifyUnfinishedBooking(array $booking, string $bookingUrl): void
+    {
+        $depositPct = max(1, min(100, (float) setting('paystack', 'deposit_percentage', '30')));
+        $deposit = round((float)$booking['total_price'] * $depositPct / 100, 2);
+        $html = $this->wrapEmail(
+            "Hi " . e($booking['first_name']) . ",",
+            'Your booking for the <strong>' . e($booking['car_name']) . '</strong> (ref <strong>' . e($booking['booking_ref']) . '</strong>) is waiting for payment.<br><br>'
+                . 'Pickup: ' . date('d M Y, H:i', strtotime($booking['pickup_date'])) . '<br>'
+                . 'Total: ' . money($booking['total_price'])
+                . ($deposit > 0 && $deposit < (float)$booking['total_price'] ? ' (a ' . money($deposit) . ' deposit secures the car)' : '') . '<br><br>'
+                . 'Cars are held for paid bookings first, so complete your payment to secure it:<br><br>'
+                . '<a href="' . e($bookingUrl) . '" style="display:inline-block;background:#0B2E3D;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:bold;">View and pay for your booking</a><br><br>'
+                . 'Need help or want to change something? Just reply to this email or call us.'
+        );
+        $sms = "Big Kahuna Car Hire: your booking {$booking['booking_ref']} ({$booking['car_name']}) is waiting for payment. Secure it here: {$bookingUrl}";
+        $this->sendBoth($booking['email'] ?? null, $booking['phone'] ?? null, "Complete your booking — {$booking['booking_ref']}", $html, $sms, (int)$booking['id'], 'unfinished_followup');
+        $this->sendCustomerWhatsAppTemplate($booking, 'unfinished_booking', [
+            $booking['first_name'], $booking['booking_ref'], $booking['car_name'], $bookingUrl,
         ]);
     }
 
@@ -359,6 +411,7 @@ final class NotificationService
             'rental_completed' => 'whatsapp_template_rental_completed',
             'review_request' => 'whatsapp_template_review_request',
             'quote_ready' => 'whatsapp_template_quote_ready',
+            'unfinished_booking' => 'whatsapp_template_unfinished_booking',
             default => null,
         };
         if (!$templateKey || empty($booking['phone'])) return;
@@ -386,6 +439,24 @@ final class NotificationService
      * notification_claims makes this safe even when two web requests/cron
      * workers race. Failed sends release the claim so they remain retryable.
      */
+    /** True when a message for this booking and event was delivered on any channel. */
+    /**
+     * True when this message is done with for the booking: delivered on any
+     * channel, or failed on every channel in 3 separate attempts (so a bad
+     * address or a provider outage does not cause a retry every cron run).
+     */
+    public function hasSent(int $bookingId, string $eventKey): bool
+    {
+        $stmt = Database::connection()->prepare(
+            "SELECT MAX(status = 'sent') AS delivered,
+                    COUNT(DISTINCT CASE WHEN status = 'failed' THEN DATE_FORMAT(created_at, '%Y%m%d%H%i') END) AS failed_runs
+             FROM notification_logs WHERE booking_id = :id AND event_key = :key"
+        );
+        $stmt->execute([':id' => $bookingId, ':key' => $eventKey]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
+        return (int) ($row['delivered'] ?? 0) === 1 || (int) ($row['failed_runs'] ?? 0) >= 3;
+    }
+
     private function claimCustomerNotification(int $bookingId, string $channel, string $eventKey): bool
     {
         try {

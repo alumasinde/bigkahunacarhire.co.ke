@@ -145,23 +145,23 @@
 
     <div class="form-group">
       <label for="image">Cover Photo</label>
-      <input type="file" id="image" name="image" accept="image/*">
+      <input type="file" id="image" name="image" accept="image/jpeg,image/png,image/webp">
       <small style="color:var(--color-text-faint);">This is the main photo shown on fleet cards and listings.</small>
       <?php if (!empty($car['image_path'])): ?>
-        <img src="<?= e(car_image_url($car['image_path'])) ?>" alt="" style="max-width:180px;border-radius:8px;margin-top:8px;">
+        <img src="<?= e(car_image_best_variant($car['image_path'], 480)) ?>" alt="" style="max-width:180px;border-radius:8px;margin-top:8px;">
       <?php endif; ?>
     </div>
 
     <div class="form-group">
       <label for="gallery_images">Additional Gallery Photos</label>
-      <input type="file" id="gallery_images" name="gallery_images[]" accept="image/*" multiple <?= !$car ? 'disabled title="Save the car first, then add gallery photos"' : '' ?>>
+      <input type="file" id="gallery_images" name="gallery_images[]" accept="image/jpeg,image/png,image/webp" multiple <?= !$car ? 'disabled title="Save the car first, then add gallery photos"' : '' ?>>
       <small style="color:var(--color-text-faint);">Select multiple photos to add them to this car's gallery, shown on its detail page.</small>
 
       <?php if (!empty($gallery)): ?>
         <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:12px;">
           <?php foreach ($gallery as $img): ?>
             <div style="position:relative;">
-              <img src="<?= e(car_image_url($img['image_path'])) ?>" alt="" style="width:110px;height:80px;object-fit:cover;border-radius:8px;">
+              <img src="<?= e(car_image_best_variant($img['image_path'], 480)) ?>" alt="" style="width:110px;height:80px;object-fit:cover;border-radius:8px;">
               <form action="<?= base_url('admin/cars/images/' . (int) $img['id'] . '/delete') ?>" method="post" style="position:absolute;top:-8px;right:-8px;" onsubmit="return confirm('Remove this photo?');">
                 <?= csrf_field() ?>
                 <button type="submit" class="btn btn-danger btn-sm" style="padding:2px 8px;border-radius:50%;" aria-label="Remove photo"><i class="fa-solid fa-xmark"></i></button>

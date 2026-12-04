@@ -5,6 +5,8 @@
 /node_modules/
 /storage/logs/
 /storage/backups/
+/storage/private/
+/storage/vehicle-documents/
 *.log
 .DS_Store
 Thumbs.db

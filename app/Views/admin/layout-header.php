@@ -63,6 +63,7 @@ foreach ($adminCssComponents as $component): ?>
     <?php endif; ?>
     <?php if (Auth::can('seo.manage')): ?>
       <a href="<?= base_url('admin/seo-pages') ?>" class="<?= str_starts_with($current, 'admin/seo-pages') ? 'active' : '' ?>"><i class="fa-solid fa-magnifying-glass-chart"></i> SEO Pages</a>
+      <a href="<?= base_url('admin/guides') ?>" class="<?= str_starts_with($current, 'admin/guides') ? 'active' : '' ?>"><i class="fa-solid fa-route"></i> Guides</a>
     <?php endif; ?>
     <?php if ((Auth::user()['role'] ?? '') === 'super_admin'): ?>
       <a href="<?= base_url('admin/purge-data') ?>" class="<?= $current === 'admin/purge-data' ? 'active' : '' ?>"><i class="fa-solid fa-triangle-exclamation"></i> Purge Data</a>
@@ -70,6 +71,7 @@ foreach ($adminCssComponents as $component): ?>
     <?php if (Auth::can('settings.manage')): ?>
       <a href="<?= base_url('admin/reviews') ?>" class="<?= str_starts_with($current, 'admin/reviews') ? 'active' : '' ?>"><i class="fa-solid fa-star-half-stroke"></i> Reviews</a>
       <a href="<?= base_url('admin/testimonials') ?>" class="<?= str_starts_with($current, 'admin/testimonials') ? 'active' : '' ?>"><i class="fa-solid fa-star"></i> Testimonials</a>
+      <a href="<?= base_url('admin/promo-codes') ?>" class="<?= str_starts_with($current, 'admin/promo-codes') ? 'active' : '' ?>"><i class="fa-solid fa-ticket"></i> Promo Codes</a>
       <a href="<?= base_url('admin/settings') ?>" class="<?= $current === 'admin/settings' ? 'active' : '' ?>"><i class="fa-solid fa-gear"></i> Settings</a>
     <?php endif; ?>
     <a href="<?= base_url('/') ?>" target="_blank"><i class="fa-solid fa-arrow-up-right-from-square"></i> View Website</a>

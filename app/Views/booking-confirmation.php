@@ -12,7 +12,7 @@
       <div class="booking-reference-card">
         <span>Booking reference</span>
         <strong><?= e($booking['booking_ref']) ?></strong>
-        <small><?= e($booking['car_name']) ?> &middot; <?= booking_quote_pending($booking) ? 'Quote to follow' : money($booking['total_price']) . ' total' ?></small>
+        <small><?= e($booking['car_name']) ?> &middot; <?= booking_quote_pending($booking) ? 'Quote to follow' : money($booking['total_price']) . ' total' ?><?php if ($savings = booking_savings_note($booking)): ?> &middot; includes <?= e($savings) ?><?php endif; ?></small>
       </div>
 
       <?php if (!empty($publicToken)): ?>

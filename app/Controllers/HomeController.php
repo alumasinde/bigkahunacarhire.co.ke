@@ -201,6 +201,12 @@ final class HomeController
             echo '<priority>0.8</priority></url>' . "\n";
         }
 
+        echo '  <url><loc>' . e(base_url('guides')) . '</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>' . "\n";
+        foreach (GuideService::make()->published(100) as $guide) {
+            $lastmod = date('Y-m-d', strtotime($guide['updated_at'] ?? $guide['published_at']));
+            echo '  <url><loc>' . e(base_url('guides/' . $guide['slug'])) . '</loc><lastmod>' . e($lastmod) . '</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url>' . "\n";
+        }
+
         echo '</urlset>';
     }
 }

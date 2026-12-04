@@ -30,6 +30,35 @@ final class FleetController
         ]);
     }
 
+    /** Booked dates for the calendar on a car page (JSON, dates only). */
+    public function availability(string $slug): void
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: public, max-age=120');
+        $car = CarService::make()->findBySlug($slug);
+        if (!$car || in_array($car['status'], ['draft', 'retired'], true) || setting('booking', 'car_calendar_enabled', '0') !== '1') {
+            http_response_code(404);
+            echo json_encode(['ok' => false]);
+            return;
+        }
+        $month = (string) ($_GET['month'] ?? date('Y-m'));
+        if (!preg_match('/^\d{4}-\d{2}$/', $month)) $month = date('Y-m');
+        $start = new DateTimeImmutable($month . '-01');
+        $min = new DateTimeImmutable(date('Y-m-01'));
+        $max = $min->modify('+12 months');
+        if ($start < $min) $start = $min;
+        if ($start > $max) $start = $max;
+        $end = $start->modify('+2 months -1 day');
+
+        echo json_encode([
+            'ok' => true,
+            'from' => $start->format('Y-m-d'),
+            'to' => $end->format('Y-m-d'),
+            'inMaintenance' => $car['status'] === 'maintenance',
+            'days' => BookingService::make()->bookedDays((int) $car['id'], $start->format('Y-m-d'), $end->format('Y-m-d')),
+        ]);
+    }
+
     public function show(string $slug): void
     {
         $carService = CarService::make();

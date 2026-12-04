@@ -37,13 +37,17 @@ final class BookingService
                 throw new RuntimeException('That vehicle has just been booked for part of the selected period. Please choose another vehicle or dates.');
             }
 
+            if (!empty($data['promo_code_id'])) {
+                PromoCodeService::make()->consume($this->db, (int)$data['promo_code_id'], (int)$data['total_days']);
+            }
+
             $stmt = $this->db->prepare(
                 'INSERT INTO bookings (booking_ref, public_token_hash, public_token_created_at, user_id, customer_id, car_id, first_name, last_name, id_number,
                     driving_license_number, email, phone, pickup_location, dropoff_location, pickup_date,
-                    return_date, driver_option, total_days, total_price, quote_status, status, notes, terms_accepted, terms_accepted_at, damage_accepted, damage_accepted_at, whatsapp_opt_in)
+                    return_date, driver_option, total_days, total_price, subtotal_price, discount_amount, discount_label, promo_code_id, promo_code, promo_discount, quote_status, status, notes, terms_accepted, terms_accepted_at, damage_accepted, damage_accepted_at, whatsapp_opt_in)
                  VALUES (:booking_ref, :public_token_hash, :public_token_created_at, :user_id, :customer_id, :car_id, :first_name, :last_name, :id_number,
                     :driving_license_number, :email, :phone, :pickup_location, :dropoff_location, :pickup_date,
-                    :return_date, :driver_option, :total_days, :total_price, :quote_status, :status, :notes, :terms_accepted, :terms_accepted_at, :damage_accepted, :damage_accepted_at, :whatsapp_opt_in)'
+                    :return_date, :driver_option, :total_days, :total_price, :subtotal_price, :discount_amount, :discount_label, :promo_code_id, :promo_code, :promo_discount, :quote_status, :status, :notes, :terms_accepted, :terms_accepted_at, :damage_accepted, :damage_accepted_at, :whatsapp_opt_in)'
             );
             $stmt->execute([
                 ':booking_ref'             => $data['booking_ref'],
@@ -65,6 +69,12 @@ final class BookingService
                 ':driver_option'           => $data['driver_option'],
                 ':total_days'              => $data['total_days'],
                 ':total_price'             => $data['total_price'],
+                ':subtotal_price'          => $data['subtotal_price'] ?? null,
+                ':discount_amount'         => $data['discount_amount'] ?? 0,
+                ':discount_label'          => $data['discount_label'] ?? null,
+                ':promo_code_id'           => $data['promo_code_id'] ?? null,
+                ':promo_code'              => $data['promo_code'] ?? null,
+                ':promo_discount'          => $data['promo_discount'] ?? 0,
                 ':quote_status'            => in_array($data['quote_status'] ?? 'none', ['none', 'pending', 'quoted'], true) ? ($data['quote_status'] ?? 'none') : 'none',
                 ':status'                  => 'pending',
                 ':notes'                   => $data['notes'] ?? null,
@@ -94,7 +104,10 @@ final class BookingService
         $where = [];
         $params = [];
 
-        if (!empty($filters['status']) && in_array($filters['status'], ['pending','confirmed','ongoing','completed','cancelled'], true)) {
+        if (($filters['status'] ?? '') === 'unpaid') {
+            // Fixed-price requests still waiting for a first payment.
+            $where[] = "b.status = 'pending' AND b.quote_status = 'none' AND b.total_price > 0";
+        } elseif (!empty($filters['status']) && in_array($filters['status'], ['pending','confirmed','ongoing','completed','cancelled'], true)) {
             $where[] = 'b.status = :status';
             $params[':status'] = $filters['status'];
         }
@@ -123,9 +136,13 @@ final class BookingService
         }
 
         $sql = "SELECT b.*, CONCAT(b.first_name, ' ', b.last_name) AS full_name,
-                       c.name AS car_name, c.plate_number, c.image_path
+                       c.name AS car_name, c.plate_number, c.image_path,
+                       EXISTS(SELECT 1 FROM payments p WHERE p.booking_id = b.id AND p.status = 'completed') AS has_payment
                 FROM bookings b
                 JOIN cars c ON c.id = b.car_id";
+        if (($filters['status'] ?? '') === 'unpaid') {
+            $where[] = "NOT EXISTS(SELECT 1 FROM payments p2 WHERE p2.booking_id = b.id AND p2.status = 'completed')";
+        }
         if ($where) $sql .= ' WHERE ' . implode(' AND ', $where);
         $sql .= ' ORDER BY b.pickup_date ASC, b.created_at DESC';
 
@@ -449,9 +466,9 @@ final class BookingService
         $stmt = $this->db->prepare(
             "SELECT b.*, CONCAT(b.first_name, ' ', b.last_name) AS full_name, c.name AS car_name
              FROM bookings b JOIN cars c ON c.id=b.car_id
-             WHERE b.booking_ref=:ref AND b.public_token_hash=:hash LIMIT 1"
+             WHERE b.booking_ref=:ref AND (b.public_token_hash=:hash OR b.followup_token_hash=:hash2) LIMIT 1"
         );
-        $stmt->execute([':ref'=>$bookingRef, ':hash'=>$hash]);
+        $stmt->execute([':ref'=>$bookingRef, ':hash'=>$hash, ':hash2'=>$hash]);
         $row=$stmt->fetch();
         return $row ?: null;
     }
@@ -461,9 +478,73 @@ final class BookingService
         $token = trim($token);
         if ($token === '') return false;
         $hash = hash('sha256', $token);
-        $stmt = $this->db->prepare('SELECT 1 FROM bookings WHERE id=:id AND public_token_hash=:hash LIMIT 1');
-        $stmt->execute([':id'=>$id, ':hash'=>$hash]);
+        $stmt = $this->db->prepare('SELECT 1 FROM bookings WHERE id=:id AND (public_token_hash=:hash OR followup_token_hash=:hash2) LIMIT 1');
+        $stmt->execute([':id'=>$id, ':hash'=>$hash, ':hash2'=>$hash]);
         return (bool)$stmt->fetchColumn();
+    }
+
+    /**
+     * Booked days for one car between $from and $to (Y-m-d), for the public
+     * calendar. Returns ['Y-m-d' => 'booked'|'partial']: 'partial' marks a
+     * pickup or return day that is free for part of the day. Only dates are
+     * returned, never who booked.
+     */
+    public function bookedDays(int $carId, string $from, string $to): array
+    {
+        $stmt = $this->db->prepare(
+            "SELECT pickup_date, return_date FROM bookings
+             WHERE car_id = :car AND status IN ('pending','confirmed','ongoing')
+               AND pickup_date < :to AND return_date > :from"
+        );
+        $stmt->execute([':car' => $carId, ':from' => $from . ' 00:00:00', ':to' => $to . ' 23:59:59']);
+        $buffer = max(0, (int) setting('rental', 'turnaround_buffer_hours', '3')) * 3600;
+        $days = [];
+        foreach ($stmt->fetchAll() as $b) {
+            $start = strtotime($b['pickup_date']) - $buffer;
+            $end = strtotime($b['return_date']) + $buffer;
+            for ($day = strtotime(date('Y-m-d', $start)); $day <= $end; $day += 86400) {
+                $key = date('Y-m-d', $day);
+                if ($key < $from || $key > $to) continue;
+                $dayStart = $day;
+                $dayEnd = $day + 86400;
+                $full = $start <= $dayStart && $end >= $dayEnd;
+                $days[$key] = ($full || ($days[$key] ?? '') === 'booked') ? 'booked' : 'partial';
+            }
+        }
+        ksort($days);
+        return $days;
+    }
+
+    /**
+     * Creates the private link used in the unfinished-booking follow-up.
+     * It is stored only as a hash, next to (not instead of) the original link.
+     */
+    public function issueFollowupLink(array $booking): string
+    {
+        $token = bin2hex(random_bytes(32));
+        $this->db->prepare('UPDATE bookings SET followup_token_hash = :hash WHERE id = :id')
+            ->execute([':hash' => hash('sha256', $token), ':id' => (int)$booking['id']]);
+        return base_url('booking/' . rawurlencode((string)$booking['booking_ref']) . '/' . $token);
+    }
+
+    /**
+     * Fixed-price bookings still waiting for a first payment, created between
+     * $minutes ago and 48 hours ago, with pickup still in the future.
+     */
+    public function unfinishedForFollowup(int $minutes): array
+    {
+        $stmt = $this->db->prepare(
+            "SELECT b.*, c.name AS car_name FROM bookings b JOIN cars c ON c.id = b.car_id
+             WHERE b.status = 'pending' AND b.quote_status = 'none' AND b.total_price > 0
+               AND b.created_at <= :until AND b.created_at >= :since AND b.pickup_date > NOW()
+               AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.booking_id = b.id AND p.status = 'completed')
+             ORDER BY b.created_at ASC LIMIT 50"
+        );
+        $stmt->execute([
+            ':until' => date('Y-m-d H:i:s', time() - max(15, $minutes) * 60),
+            ':since' => date('Y-m-d H:i:s', time() - 48 * 3600),
+        ]);
+        return $stmt->fetchAll();
     }
 
     public function find(int $id): ?array
@@ -482,7 +563,7 @@ final class BookingService
     {
         $stmt = $this->db->prepare(
             "UPDATE bookings SET total_price = :price, quote_status = 'quoted'
-             WHERE id = :id AND quote_status IN ('pending','quoted') AND status IN ('pending','confirmed')"
+             WHERE id = :id AND quote_status IN ('pending','quoted') AND status IN ('pending','confirmed','ongoing')"
         );
         $stmt->execute([':price' => round(max(0.0, $totalPrice), 2), ':id' => $id]);
         return $stmt->rowCount() > 0;
@@ -713,19 +794,34 @@ final class BookingService
                 return (string)$conflict;
             }
 
-            $days = max(1, $pickup->diff($newReturn)->days);
-            $totalPrice = $days * $pricePerDay;
-            if ($booking['driver_option'] === 'with_driver') {
-                $totalPrice += $days * $chauffeurFeePerDay;
+            // Same day rule and long-rental discount as a new booking. A promo
+            // code used at booking keeps the amount it saved originally.
+            $days = PricingService::rentalDays($booking['pickup_date'], $newReturn->format('Y-m-d H:i:s'));
+            if (($booking['quote_status'] ?? 'none') !== 'none') {
+                // A quoted price was set by hand, so it is not recalculated from the
+                // daily rate. The team updates the quote for the longer hire.
+                $this->db->prepare('UPDATE bookings SET return_date = :return_date, total_days = :days WHERE id = :id')
+                    ->execute([':return_date' => $newReturn->format('Y-m-d H:i:s'), ':days' => $days, ':id' => $bookingId]);
+                $this->db->commit();
+                return null;
             }
+            $price = PricingService::make()->quote($pricePerDay, $chauffeurFeePerDay, $days, $booking['driver_option'] === 'with_driver');
+            $promoDiscount = min((float)($booking['promo_discount'] ?? 0), max(0.0, $price['subtotal'] - $price['discount_amount']));
+            $totalPrice = max(0.0, round($price['subtotal'] - $price['discount_amount'] - $promoDiscount, 2));
 
             $update = $this->db->prepare(
-                'UPDATE bookings SET return_date = :return_date, total_days = :days, total_price = :price WHERE id = :id'
+                'UPDATE bookings SET return_date = :return_date, total_days = :days, total_price = :price,
+                    subtotal_price = :subtotal, discount_amount = :discount, discount_label = :label, promo_discount = :promo
+                 WHERE id = :id'
             );
             $update->execute([
                 ':return_date' => $newReturn->format('Y-m-d H:i:s'),
                 ':days' => $days,
                 ':price' => $totalPrice,
+                ':subtotal' => $price['subtotal'],
+                ':discount' => $price['discount_amount'],
+                ':label' => $price['discount_label'],
+                ':promo' => $promoDiscount,
                 ':id' => $bookingId,
             ]);
 

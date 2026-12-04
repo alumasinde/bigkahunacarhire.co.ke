@@ -1,6 +1,11 @@
 <?php
 view('layouts/header', ['seo' => $seo]);
 $old = $_SESSION['old_input'] ?? [];
+// "Book from this date" links on the car calendar pass ?pickup=YYYY-MM-DD.
+if (empty($old['pickup_date']) && isset($_GET['pickup']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $_GET['pickup'])
+    && strtotime($_GET['pickup']) >= strtotime('today')) {
+    $old['pickup_date'] = $_GET['pickup'] . 'T10:00';
+}
 $errors = $_SESSION['errors'] ?? [];
 unset($_SESSION['old_input'], $_SESSION['errors']);
 $selectedCarId = (int)($old['car_id'] ?? $carId ?? 0);
@@ -11,8 +16,8 @@ $startStep = 1;
 if ($errors) {
     $stepOf = [
         1 => ['car_id', 'pickup_location', 'dropoff_location', 'dates', 'driver_option'],
-        2 => ['first_name', 'last_name', 'phone', 'email', 'id_number', 'driving_license_number'],
-        3 => ['terms_agree', 'damage_agree'],
+        2 => ['first_name', 'last_name', 'phone', 'email', 'id_number', 'driving_license_number', 'id_document', 'driving_licence'],
+        3 => ['terms_agree', 'damage_agree', 'promo_code'],
     ];
     foreach ($stepOf as $step => $keys) {
         if (array_intersect($keys, array_keys($errors))) { $startStep = $step; break; }
@@ -38,7 +43,7 @@ if ($errors) {
       <div class="booking-v2-progress-item" data-step-indicator="3"><span>3</span><strong><?= e($w('booking_step_confirm')) ?></strong></div>
     </div>
 
-    <form id="booking-form" action="<?= base_url('book') ?>" method="post" novalidate data-start-step="<?= (int)$startStep ?>">
+    <form id="booking-form" action="<?= base_url('book') ?>" method="post" enctype="multipart/form-data" novalidate data-start-step="<?= (int)$startStep ?>">
       <?= csrf_field() ?>
       <input type="hidden" id="car_id" name="car_id" value="<?= $selectedCarId ?: '' ?>">
       <div class="booking-step-error" id="booking-step-error" role="alert" hidden></div>
@@ -140,12 +145,32 @@ if ($errors) {
               <div class="form-group"><label for="id_number">National ID / Passport No.</label><input type="text" id="id_number" name="id_number" placeholder="e.g. 30123456" value="<?= e($old['id_number'] ?? '') ?>" required><?php if (!empty($errors['id_number'])): ?><span class="field-error"><?= e($errors['id_number']) ?></span><?php endif; ?></div>
               <div class="form-group" id="license-field"><label for="driving_license_number">Driving licence No. <span class="optional-label" id="license-optional">Required for self-drive</span></label><input type="text" id="driving_license_number" name="driving_license_number" placeholder="Driving licence number" value="<?= e($old['driving_license_number'] ?? '') ?>"><?php if (!empty($errors['driving_license_number'])): ?><span class="field-error"><?= e($errors['driving_license_number']) ?></span><?php endif; ?></div>
             </div>
+            <?php if (BookingDocumentService::enabled()): $docsRequired = BookingDocumentService::required(); ?>
+            <div class="booking-docs-upload">
+              <div class="booking-v2-label-row"><label>Upload your documents <span class="optional-label"><?= $docsRequired ? 'Required' : 'Optional, speeds up pickup' ?></span></label><span>Stored privately · JPG, PNG or PDF up to 5 MB</span></div>
+              <div class="form-row">
+                <div class="form-group"><label for="id_document">ID or passport photo</label><input type="file" id="id_document" name="id_document" accept="image/jpeg,image/png,image/webp,application/pdf" data-max-bytes="5242880"<?= $docsRequired ? ' required' : '' ?>><?php if (!empty($errors['id_document'])): ?><span class="field-error"><?= e($errors['id_document']) ?></span><?php endif; ?></div>
+                <div class="form-group" id="licence-upload-field"><label for="driving_licence">Driving licence photo</label><input type="file" id="driving_licence" name="driving_licence" accept="image/jpeg,image/png,image/webp,application/pdf" data-max-bytes="5242880"<?= $docsRequired ? ' data-required-self-drive="1"' : '' ?>><?php if (!empty($errors['driving_licence'])): ?><span class="field-error"><?= e($errors['driving_licence']) ?></span><?php endif; ?></div>
+              </div>
+              <?php if (!empty($errors['id_document']) || !empty($errors['driving_licence'])): ?><small class="form-help">For your security, files are not kept after an error. Please choose them again.</small><?php endif; ?>
+            </div>
+            <?php endif; ?>
             <div class="booking-v2-actions"><button type="button" class="btn btn-outline btn-on-light" data-prev><i class="fa-solid fa-arrow-left"></i> Back</button><button type="button" class="btn btn-primary" data-next><?= e($w('booking_review_button')) ?> <i class="fa-solid fa-arrow-right"></i></button></div>
           </section>
 
           <section class="booking-v2-card booking-panel-v2" data-step="3" hidden>
             <div class="booking-v2-heading"><div class="booking-v2-step-number">03</div><div><h2><?= e($w('booking_check_send_title')) ?></h2><p><?= e($w('booking_check_send_text')) ?></p></div></div>
             <div id="booking-review" class="booking-review"></div>
+            <?php if (!empty($pricingConfig['promoEnabled'])): ?>
+            <div class="form-group booking-promo" id="booking-promo-group">
+              <label for="promo_code">Promo code <span class="optional-label">Optional</span></label>
+              <div class="booking-promo-row">
+                <input type="text" id="promo_code" name="promo_code" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="e.g. EASTER10" value="<?= e($old['promo_code'] ?? '') ?>">
+                <button type="button" class="btn btn-outline btn-on-light" id="promo-apply">Apply</button>
+              </div>
+              <span class="booking-promo-message" id="promo-message" role="status" aria-live="polite"<?= empty($errors['promo_code']) ? ' hidden' : '' ?>><?= e($errors['promo_code'] ?? '') ?></span>
+            </div>
+            <?php endif; ?>
             <div class="form-group"><label for="notes">Anything else? <span class="optional-label">Optional</span></label><textarea id="notes" name="notes" placeholder="Flight number, special request, child seat, or anything we should know."><?= e($old['notes'] ?? '') ?></textarea></div>
             <div class="booking-v2-agreement">
               <div class="agreement-title"><i class="fa-solid fa-shield-check"></i><div><strong>Before you send your request</strong><span>Two confirmations are required. WhatsApp updates are optional.</span></div></div>
@@ -170,6 +195,8 @@ if ($errors) {
               <div class="summary-line"><span>Rental</span><strong id="summary-days">—</strong></div>
               <div class="summary-line"><span>Rate</span><strong id="summary-car-rate">—</strong></div>
               <div class="summary-line" id="summary-driver-row" hidden><span>Chauffeur</span><strong id="summary-driver-fee">—</strong></div>
+              <div class="summary-line summary-saving" id="summary-discount-row" hidden><span id="summary-discount-label">Long-rental discount</span><strong id="summary-discount">—</strong></div>
+              <div class="summary-line summary-saving" id="summary-promo-row" hidden><span id="summary-promo-label">Promo code</span><strong id="summary-promo">—</strong></div>
               <div class="summary-total"><span>Estimated total</span><strong id="summary-total">—</strong></div>
               <div class="summary-deposit" id="summary-deposit-row"><span>Estimated deposit</span><strong id="summary-deposit">—</strong></div>
               <small class="summary-quote-note" id="summary-quote-note" hidden><?= e($w('booking_quote_summary_note', 'This vehicle is priced on request. We will send your quotation before any payment is due.')) ?></small>
@@ -197,6 +224,9 @@ if ($errors) {
   var currency=<?= json_encode(setting('general','currency','KES')) ?>;
   var depositPct=<?= json_encode($depositPct) ?>;
   var availabilityUrl=<?= json_encode(base_url('book/availability')) ?>;
+  var promoUrl=<?= json_encode(base_url('book/promo')) ?>;
+  var pricing=<?= json_encode($pricingConfig ?? ['tiers' => [], 'promoEnabled' => false], JSON_UNESCAPED_SLASHES) ?>;
+  var appliedPromo=null;
   var availabilityRequest=null,availabilityTimer=null;
   var quoteTotalLabel='Quote to follow';
   var isQuoteCar=function(car){return !!car&&car.dataset.pricing==='quote';};
@@ -314,9 +344,28 @@ if ($errors) {
     var field=el('driving_license_number'),optional=el('license-optional');
     if(!field)return;
     field.required=!withDriver;
+    var lic=el('driving_licence');
+    if(lic){lic.required=!withDriver&&lic.dataset.requiredSelfDrive==='1';var lg=el('licence-upload-field');if(lg)lg.hidden=withDriver;}
     optional.textContent=withDriver?'Optional with chauffeur':'Required for self-drive';
     var group=field.closest('.form-group');
     if(group)group.classList.toggle('is-optional',withDriver);
+  }
+  // Same rules as PricingService on the server: the long-rental discount
+  // applies to the car-hire part only, then any promo code.
+  function priceFor(car,d,withDriver){
+    var price=Number(car.dataset.price||0),fee=withDriver?Number(car.dataset.chauffeurFee||0):0;
+    var carSub=d*price,sub=carSub+d*fee,discount=0,label='';
+    for(var i=0;i<(pricing.tiers||[]).length;i++){
+      var t=pricing.tiers[i];
+      if(d>=t.minDays&&carSub>0){discount=Math.round(carSub*t.percent)/100;label=t.label;break;}
+    }
+    var promo=0,base=Math.max(0,sub-discount);
+    if(appliedPromo&&d>=appliedPromo.minDays){
+      promo=appliedPromo.type==='fixed'?appliedPromo.value:base*appliedPromo.value/100;
+      if(appliedPromo.maxDiscount)promo=Math.min(promo,appliedPromo.maxDiscount);
+      promo=Math.min(Math.round(promo*100)/100,base);
+    }
+    return {subtotal:sub,discount:discount,label:label,promo:promo,total:Math.max(0,sub-discount-promo)};
   }
   // Plain-language price message under the car list, e.g.
   // "Toyota Harrier will cost you KES 33,000 for 3 days".
@@ -335,9 +384,11 @@ if ($errors) {
       headline=name+' costs '+money(price+(withDriver?fee:0))+' per day'+(withDriver&&fee>0?' with a chauffeur':'')+'.';
       detail='Choose your pickup and return dates below to see your total.';
     }else{
-      var total=d*(price+(withDriver?fee:0));
+      var q=priceFor(car,d,withDriver),total=q.total,saved=q.discount+q.promo;
       headline=name+' will cost you '+money(total)+' for '+d+' day'+(d===1?'':'s')+'.';
-      detail=money(price)+'/day × '+d+(withDriver&&fee>0?' + chauffeur '+money(fee)+'/day':'')+' · Deposit to secure it: '+money(total*depositPct/100)+'. Final price is confirmed by our team.';
+      detail=money(price)+'/day × '+d+(withDriver&&fee>0?' + chauffeur '+money(fee)+'/day':'')+(saved>0?' · You save '+money(saved):'')+' · Deposit to secure it: '+money(total*depositPct/100)+'. Final price is confirmed by our team.';
+      var next=(pricing.tiers||[]).slice().reverse().find(function(t){return d<t.minDays;});
+      if(!q.discount&&next&&next.minDays-d<=3)detail+=' Book '+next.minDays+'+ days for the '+next.label.toLowerCase()+'.';
     }
     el('estimate-headline').textContent=headline;
     el('estimate-detail').textContent=detail;
@@ -362,6 +413,7 @@ if ($errors) {
     el('summary-deposit-row').hidden=quote;
     el('summary-driver-row').hidden=!withDriver;
     var note=el('chauffeur-fee-note');
+    el('summary-discount-row').hidden=true;el('summary-promo-row').hidden=true;
     if(quote){
       el('summary-car-rate').textContent='On request';
       el('summary-driver-fee').textContent='Included in quote';
@@ -372,7 +424,9 @@ if ($errors) {
     }
     el('summary-car-rate').textContent=money(price)+'/day';
     el('summary-driver-fee').textContent=money(fee)+'/day';
-    var total=d?d*(price+(withDriver?fee:0)):0;
+    var q=d?priceFor(car,d,withDriver):null,total=q?q.total:0;
+    if(q&&q.discount>0){el('summary-discount-row').hidden=false;el('summary-discount-label').textContent=q.label;el('summary-discount').textContent='−'+money(q.discount);}
+    if(q&&q.promo>0){el('summary-promo-row').hidden=false;el('summary-promo-label').textContent='Promo '+appliedPromo.code;el('summary-promo').textContent='−'+money(q.promo);}
     el('summary-total').textContent=d?money(total):'—';
     el('summary-deposit').textContent=d?money(total*depositPct/100):'—';
     if(note)note.textContent=withDriver&&fee>0?'Chauffeur: +'+money(fee)+'/day':'';
@@ -403,7 +457,9 @@ if ($errors) {
     var panel=panels[current-1];
     if(!panel)return false;
     for(var f of fields(panel)){
-      if(!f.checkValidity()){f.reportValidity();return false;}
+      if(f.type==='file'&&f.files&&f.files[0]&&f.files[0].size>Number(f.dataset.maxBytes||5242880)){f.setCustomValidity('This file is larger than 5 MB. Please choose a smaller photo or PDF.');}
+      else if(f.type==='file'){f.setCustomValidity('');}
+      if(!f.closest('[hidden]')&&!f.checkValidity()){f.reportValidity();return false;}
     }
     if(current===1 && !carInput.value){
       var first=cars[0];
@@ -453,6 +509,32 @@ if ($errors) {
   document.querySelectorAll('input[name="driver_option"]').forEach(function(x){x.addEventListener('change',function(){updateDriver();updateSummary();updateReview();});});
   ['first_name','last_name','phone','email'].forEach(function(id){var field=el(id);if(field)field.addEventListener('input',updateReview);});
   document.querySelectorAll('[data-location-value]').forEach(function(btn){btn.addEventListener('click',function(){el('pickup_location').value=btn.dataset.locationValue;el('pickup_location').dispatchEvent(new Event('input',{bubbles:true}));});});
+  function setPromoMessage(type,text){
+    var box=el('promo-message');if(!box)return;
+    box.className='booking-promo-message '+(type||'');box.textContent=text||'';box.hidden=!text;
+  }
+  function applyPromo(silent){
+    var input=el('promo_code');if(!input)return;
+    var code=input.value.trim().toUpperCase();input.value=code;
+    if(!code){appliedPromo=null;setPromoMessage('','');updateSummary();updateReview();return;}
+    var car=selectedCar();
+    if(car&&isQuoteCar(car)){appliedPromo=null;setPromoMessage('warning','Promo codes apply to fixed-price cars. For this car, mention the code in your notes and we will include it in your quote.');return;}
+    if(!silent)setPromoMessage('loading','Checking code…');
+    fetch(promoUrl+'?'+new URLSearchParams({code:code,days:String(days()||1)}).toString(),{headers:{'Accept':'application/json'},credentials:'same-origin'})
+      .then(function(r){return r.json();})
+      .then(function(data){
+        if(!data.ok){appliedPromo=null;setPromoMessage('error',data.message||'That promo code is not valid.');}
+        else{appliedPromo=data;setPromoMessage('success',data.code+' applied: '+data.label+(data.minDays>1?' on rentals of '+data.minDays+'+ days':'')+'.');}
+        updateSummary();updateReview();
+      })
+      .catch(function(){appliedPromo=null;setPromoMessage('warning','We could not check the code right now. You can still send your request and we will apply a valid code.');});
+  }
+  if(el('promo-apply')){
+    el('promo-apply').addEventListener('click',function(){applyPromo(false);});
+    el('promo_code').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();applyPromo(false);}});
+    el('promo_code').addEventListener('input',function(){if(appliedPromo&&el('promo_code').value.trim().toUpperCase()!==appliedPromo.code){appliedPromo=null;setPromoMessage('','');updateSummary();updateReview();}});
+    ['pickup_date','return_date'].forEach(function(id){var f=el(id);if(f)f.addEventListener('change',function(){if(appliedPromo)applyPromo(true);});});
+  }
   var now=new Date(),local=new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,16);
   el('pickup_date').min=local;el('return_date').min=el('pickup_date').value||local;
   form.addEventListener('submit',function(e){
@@ -468,6 +550,7 @@ if ($errors) {
   if(carInput.value){var initial=selectedCar();if(initial){initial.classList.add('is-selected');initial.setAttribute('aria-pressed','true');}}
   updateDriver();updateSummary();updateReview();
   if(startStep>1){showStep(startStep);}
+  if(el('promo_code')&&el('promo_code').value.trim()&&!el('promo-message').textContent.trim())applyPromo(true);
   checkAvailability();
 })();
 </script>

@@ -34,7 +34,7 @@
           <div class="car-card">
             <div class="car-card-img">
               <?php if (!empty($b['image_path'])): ?>
-                <img src="<?= e(car_image_url($b['image_path'])) ?>" alt="<?= e($b['car_name']) ?>" loading="lazy">
+                <img src="<?= e(car_image_best_variant($b['image_path'], 480)) ?>" alt="<?= e($b['car_name']) ?>" loading="lazy">
               <?php else: ?>
                 <div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--color-text-faint);"><i class="fa-solid fa-car" style="font-size:2.5rem;"></i></div>
               <?php endif; ?>

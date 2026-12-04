@@ -292,6 +292,23 @@ function booking_total_label(array $booking): string
 }
 
 /**
+ * Savings included in a booking's total, e.g.
+ * "Weekly rate (10% off) −KES 3,500 · Promo EASTER10 −KES 1,000".
+ * Empty when the booking has no discount.
+ */
+function booking_savings_note(array $booking): string
+{
+    $parts = [];
+    if ((float) ($booking['discount_amount'] ?? 0) > 0) {
+        $parts[] = ($booking['discount_label'] ?: 'Long-rental discount') . ' −' . money((float) $booking['discount_amount']);
+    }
+    if ((float) ($booking['promo_discount'] ?? 0) > 0) {
+        $parts[] = 'Promo ' . ($booking['promo_code'] ?: '') . ' −' . money((float) $booking['promo_discount']);
+    }
+    return implode(' · ', $parts);
+}
+
+/**
  * Public Google Analytics settings, or null when analytics is off or the
  * Measurement ID is missing/invalid. Read by the public layout.
  *

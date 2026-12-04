@@ -21,6 +21,7 @@
         <?php foreach (['pending','confirmed','ongoing','completed','cancelled'] as $st): ?>
           <option value="<?= $st ?>" <?= $filters['status'] === $st ? 'selected' : '' ?>><?= ucfirst($st) ?></option>
         <?php endforeach; ?>
+        <option value="unpaid" <?= $filters['status'] === 'unpaid' ? 'selected' : '' ?>>Unpaid requests (follow up)</option>
       </select>
     </div>
     <div class="form-group"><label for="car_id">Vehicle</label>
@@ -58,7 +59,7 @@
             <td><strong><?= e($b['full_name']) ?></strong><br><small><?= e($b['phone']) ?></small></td>
             <td><strong><?= e($b['car_name']) ?></strong><br><small><?= e($b['plate_number'] ?: 'Plate not set') ?></small></td>
             <td><strong><?= e(date('d M Y H:i',strtotime($b['pickup_date']))) ?></strong><br><small>to <?= e(date('d M Y H:i',strtotime($b['return_date']))) ?></small></td>
-            <td><strong><?= booking_quote_pending($b) ? '<span class="badge badge-pending">Quote pending</span>' : money($b['total_price']) ?></strong><br><small><?= (int)$b['total_days'] ?> day(s)</small></td>
+            <td><strong><?= booking_quote_pending($b) ? '<span class="badge badge-pending">Quote pending</span>' : money($b['total_price']) ?></strong><br><small><?= (int)$b['total_days'] ?> day(s)</small><?php if ($b['status'] === 'pending' && ($b['quote_status'] ?? 'none') === 'none' && (float)$b['total_price'] > 0 && empty($b['has_payment']) && strtotime($b['created_at']) < time() - 3600): ?><br><span class="badge badge-cancelled" title="No payment yet, booked <?= e(date('d M, H:i', strtotime($b['created_at']))) ?>. Call or WhatsApp the customer.">Unpaid</span><?php endif; ?></td>
             <td>
               <?php if($payment): ?>
                 <?php

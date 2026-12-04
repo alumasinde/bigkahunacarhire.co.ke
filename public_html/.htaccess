@@ -1,5 +1,11 @@
 RewriteEngine On
 
+# One address for the site: www.bigkahunacarhire.co.ke -> bigkahunacarhire.co.ke
+# (matches APP_URL, so payment, promo and availability checks stay same-origin
+# and search engines see a single site).
+RewriteCond %{HTTP_HOST} ^www\.bigkahunacarhire\.co\.ke$ [NC]
+RewriteRule ^ https://bigkahunacarhire.co.ke%{REQUEST_URI} [R=301,L]
+
 # Serve real files/directories (css, js, images, fonts) directly
 RewriteCond %{REQUEST_FILENAME} -f [OR]
 RewriteCond %{REQUEST_FILENAME} -d

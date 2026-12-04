@@ -23,6 +23,7 @@
           <li><a href="<?= base_url('fleet') ?>"><?= e($w('nav_fleet_label', 'Fleet')) ?></a></li>
           <li><a href="<?= base_url('about') ?>"><?= e($w('nav_about_label', 'About')) ?></a></li>
           <li><a href="<?= base_url('book') ?>"><?= e($w('hero_book_label', 'Book Your Car')) ?></a></li>
+          <li><a href="<?= base_url('guides') ?>"><?= e($w('nav_guides_label', 'Travel Guides')) ?></a></li>
         </ul>
       </div>
       <div>

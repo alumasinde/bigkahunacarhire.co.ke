@@ -142,6 +142,10 @@ final class AdminController
             }
 
             $db->commit();
+            if (in_array('bookings', $selected, true)) {
+                // Booking document rows were removed with the bookings; remove the files too.
+                BookingDocumentService::make()->removeOrphanFiles();
+            }
 
             $parts = [];
             if (in_array('bookings', $selected, true)) {
@@ -213,8 +217,14 @@ final class AdminController
         }
 
         $imagePath = $_POST['existing_image'] ?? null;
+        $uploadErrors = [];
         if (!empty($_FILES['image']['name'])) {
-            $imagePath = $this->handleUpload($_FILES['image']);
+            $uploaded = $this->handleUpload($_FILES['image'], $uploadError);
+            if ($uploaded) {
+                $imagePath = $uploaded;
+            } elseif ($uploadError) {
+                $uploadErrors[] = 'Main photo: ' . $uploadError;
+            }
         }
 
         $data = $_POST;
@@ -233,7 +243,7 @@ final class AdminController
         if (!empty($_FILES['gallery_images']['name'][0])) {
             $count = count($_FILES['gallery_images']['name']);
             for ($i = 0; $i < $count; $i++) {
-                if ($_FILES['gallery_images']['error'][$i] !== UPLOAD_ERR_OK) {
+                if ($_FILES['gallery_images']['error'][$i] === UPLOAD_ERR_NO_FILE) {
                     continue;
                 }
                 $file = [
@@ -243,11 +253,16 @@ final class AdminController
                     'error'    => $_FILES['gallery_images']['error'][$i],
                     'size'     => $_FILES['gallery_images']['size'][$i],
                 ];
-                $path = $this->handleUpload($file);
+                $path = $this->handleUpload($file, $uploadError);
                 if ($path) {
                     $carService->addGalleryImage($savedId, $path);
+                } elseif ($uploadError) {
+                    $uploadErrors[] = basename((string) $file['name']) . ': ' . $uploadError;
                 }
             }
+        }
+        if ($uploadErrors) {
+            flash('error', 'Some photos were not saved. ' . implode(' ', array_slice($uploadErrors, 0, 5)));
         }
 
         redirect('admin/cars/' . $savedId . '/edit');
@@ -264,9 +279,12 @@ final class AdminController
         $image = $carService->findGalleryImage($imageId);
         if ($image) {
             $carService->deleteGalleryImage($imageId);
-            $fullPath = APP_ROOT . '/public' . $image['image_path'];
-            if (is_file($fullPath)) {
-                @unlink($fullPath);
+            // Remove the file and its WebP copies unless another car still uses it.
+            $db = Database::connection();
+            $stillUsed = $db->prepare('SELECT (SELECT COUNT(*) FROM cars WHERE image_path = :a) + (SELECT COUNT(*) FROM car_images WHERE image_path = :b)');
+            $stillUsed->execute([':a' => $image['image_path'], ':b' => $image['image_path']]);
+            if ((int) $stillUsed->fetchColumn() === 0) {
+                ImageService::make()->delete((string) $image['image_path']);
             }
             flash('success', 'Photo removed.');
             redirect('admin/cars/' . (int) $image['car_id'] . '/edit');
@@ -287,23 +305,13 @@ final class AdminController
         redirect('admin/cars');
     }
 
-    private function handleUpload(array $file): ?string
+    /**
+     * Saves a car photo (real JPG/PNG/WebP only, max 8 MB) and makes the
+     * 480/800/1200 px WebP copies used by the public pages.
+     */
+    private function handleUpload(array $file, ?string &$error = null): ?string
     {
-        $allowed = ['jpg', 'jpeg', 'png', 'webp'];
-        $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-
-        if (!in_array($ext, $allowed, true) || $file['error'] !== UPLOAD_ERR_OK) {
-            return null;
-        }
-
-        if (!is_dir(UPLOADS_PATH)) {
-            mkdir(UPLOADS_PATH, 0755, true);
-        }
-
-        $filename = uniqid('car_', true) . '.' . $ext;
-        move_uploaded_file($file['tmp_name'], UPLOADS_PATH . '/' . $filename);
-
-        return '/assets/images/cars/' . $filename;
+        return ImageService::make()->storeUpload($file, '/assets/images/cars', 'car', $error);
     }
 
     // ---------------------------------------------------------------
@@ -1021,6 +1029,9 @@ final class AdminController
             }
 
             $message = 'Booking extended to ' . $newReturn->format('d M Y, H:i') . '. The customer has been notified of the new date and price.';
+            if (($booking['quote_status'] ?? 'none') !== 'none') {
+                $message = 'Booking extended to ' . $newReturn->format('d M Y, H:i') . '. This is a quoted booking, so the price was not changed: update the quote for the longer hire.';
+            }
             if (wants_json()) {
                 json_out([
                     'ok' => true,
@@ -1487,12 +1498,117 @@ final class AdminController
     {
         return match ($group) {
             'website', 'seo'         => 'website',
-            'paystack'               => 'payments',
+            'paystack', 'pricing'    => 'payments',
+            'booking'                => 'rentals',
             'notifications'          => 'notifications',
             'legal', 'rental'        => 'rentals',
             'analytics', 'reviews'   => 'integrations',
             default                  => 'general',
         };
+    }
+
+    /** Streams a customer's uploaded ID / licence to staff who can view bookings. */
+    public function downloadBookingDocument(int $id): void
+    {
+        Auth::requirePermission('bookings.view');
+        $service = BookingDocumentService::make();
+        $doc = $service->find($id);
+        $path = $doc ? $service->pathFor($doc) : null;
+        if (!$doc || !$path) {
+            http_response_code(404);
+            echo 'Document not found.';
+            return;
+        }
+        AuditService::make()->log('booking.document.viewed', 'Staff opened the customer ' . (BookingDocumentService::TYPES[$doc['doc_type']] ?? 'document') . '.', (int) $doc['booking_id'], 'booking_document', $id);
+        $ext = pathinfo($path, PATHINFO_EXTENSION);
+        header('Content-Type: ' . $doc['mime_type']);
+        header('Content-Length: ' . (string) filesize($path));
+        header('Content-Disposition: inline; filename="booking-' . (int) $doc['booking_id'] . '-' . $doc['doc_type'] . '.' . $ext . '"');
+        header('X-Content-Type-Options: nosniff');
+        header('Cache-Control: private, no-store');
+        header("Content-Security-Policy: default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox");
+        readfile($path);
+        exit;
+    }
+
+    public function deleteBookingDocument(int $id): void
+    {
+        Auth::requirePermission('bookings.manage');
+        $service = BookingDocumentService::make();
+        $doc = $service->find($id);
+        $bookingId = $doc ? (int) $doc['booking_id'] : 0;
+        if (!verify_csrf()) {
+            flash('error', 'Session expired.');
+            redirect($bookingId ? 'admin/bookings/' . $bookingId : 'admin/bookings');
+        }
+        if ($doc) {
+            $service->delete($id);
+            AuditService::make()->log('booking.document.deleted', 'Customer document deleted.', $bookingId, 'booking', $bookingId);
+            flash('success', 'Document deleted.');
+        }
+        redirect($bookingId ? 'admin/bookings/' . $bookingId : 'admin/bookings');
+    }
+
+    /** Sends the review request email/SMS for a completed booking now (once per booking). */
+    public function sendReviewRequest(int $id): void
+    {
+        Auth::requirePermission('bookings.manage');
+        if (!verify_csrf()) {
+            flash('error', 'Session expired.');
+            redirect('admin/bookings/' . $id);
+        }
+        $booking = BookingService::make()->find($id);
+        if (!$booking || $booking['status'] !== 'completed') {
+            flash('error', 'Review requests can only be sent for completed rentals.');
+            redirect('admin/bookings/' . $id);
+        }
+        $links = ReviewService::make()->reviewLinks();
+        if (($links['google'] ?: $links['tripadvisor']) === '') {
+            flash('error', 'Add your Google Review URL or Place ID in Settings → Analytics & Reviews first.');
+            redirect('admin/bookings/' . $id);
+        }
+        $notifications = NotificationService::make();
+        if ($notifications->hasSent($id, 'review_request_direct')) {
+            flash('success', 'A review request was already sent for this booking.');
+            redirect('admin/bookings/' . $id);
+        }
+        $notifications->notifyReviewRequestDirect($booking);
+        $sent = $notifications->hasSent($id, 'review_request_direct');
+        AuditService::make()->log('review.request.sent', 'Review request sent to the customer.', $id, 'booking', $id);
+        flash($sent ? 'success' : 'error', $sent ? 'Review request sent to the customer.' : 'The review request could not be delivered. Check the email and SMS settings.');
+        redirect('admin/bookings/' . $id);
+    }
+
+    /** Sends one sample admin alert so the WhatsApp setup can be checked without a real booking. */
+    public function testWhatsApp(): void
+    {
+        Auth::requirePermission('settings.manage');
+        if (!verify_csrf()) {
+            flash('error', 'Session expired.');
+            redirect('admin/settings#notifications');
+        }
+        $to = (string) setting('notifications', 'admin_whatsapp_phone', '');
+        if ($to === '') {
+            flash('error', 'Add an Admin WhatsApp phone and save before sending a test.');
+            redirect('admin/settings#notifications');
+        }
+        $whatsapp = new WhatsAppService();
+        try {
+            if ($whatsapp->provider() === 'cloud_api') {
+                $template = trim((string) setting('notifications', 'whatsapp_template_admin_new_booking', 'admin_new_booking'));
+                $whatsapp->sendTemplate($to, $template, ['TEST-0000', 'Test Customer', 'Test car', money(1000)]);
+                $how = "the \"{$template}\" template (" . WhatsAppService::templateLanguage() . ')';
+            } else {
+                $whatsapp->send($to, '✅ Test alert from ' . setting('general', 'site_name', 'Big Kahuna Car Hire') . '. WhatsApp booking alerts are working.');
+                $how = 'CallMeBot';
+            }
+            AuditService::make()->log('whatsapp.test.sent', 'Admin sent a WhatsApp test alert.', null, 'settings', null, ['provider' => $whatsapp->provider()]);
+            flash('success', 'Test WhatsApp sent to ' . $to . ' using ' . $how . '. Check that phone.');
+        } catch (Throwable $e) {
+            error_log('[WHATSAPP TEST] ' . $e->getMessage());
+            flash('error', 'Test WhatsApp failed: ' . $e->getMessage());
+        }
+        redirect('admin/settings#notifications');
     }
 
     public function saveSettings(): void
@@ -1538,7 +1654,81 @@ final class AdminController
             }
         }
 
+        $warning = null;
+        if ($group === 'pricing') {
+            $clean = [];
+            foreach (['long_rental_enabled', 'promo_codes_enabled'] as $flag) {
+                $clean[$flag] = ($values[$flag] ?? '0') === '1' ? '1' : '0';
+            }
+            foreach (['weekly', 'monthly'] as $tier) {
+                $clean[$tier . '_min_days'] = (string) max(2, min(365, (int) ($values[$tier . '_min_days'] ?? 7)));
+                $clean[$tier . '_discount_percent'] = (string) max(0, min(90, round((float) ($values[$tier . '_discount_percent'] ?? 0), 2)));
+            }
+            if ((float) $clean['weekly_discount_percent'] > 0 && (float) $clean['monthly_discount_percent'] > 0
+                && (int) $clean['monthly_min_days'] <= (int) $clean['weekly_min_days']) {
+                flash('error', 'The monthly rate must start at more days than the weekly rate.');
+                redirect('admin/settings#payments');
+            }
+            $values = $clean;
+        }
+        if ($group === 'booking') {
+            $values = [
+                'documents_upload_enabled' => ($values['documents_upload_enabled'] ?? '0') === '1' ? '1' : '0',
+                'documents_required' => ($values['documents_required'] ?? '0') === '1' ? '1' : '0',
+                'car_calendar_enabled' => ($values['car_calendar_enabled'] ?? '0') === '1' ? '1' : '0',
+            ];
+        }
+        if ($group === 'notifications' && isset($values['unfinished_followup_minutes'])) {
+            $values['unfinished_followup_minutes'] = (string) max(15, min(1440, (int) $values['unfinished_followup_minutes']));
+        }
+        if ($group === 'reviews' && isset($values['review_request_delay_hours'])) {
+            $values['review_request_delay_hours'] = (string) max(1, min(168, (int) $values['review_request_delay_hours']));
+        }
+        if ($group === 'notifications') {
+            $errors = [];
+            foreach ($values as $key => $value) {
+                $values[$key] = trim((string) $value);
+            }
+            foreach (['unfinished_followup_enabled', 'email_enabled', 'sms_enabled', 'whatsapp_enabled', 'whatsapp_customer_enabled', 'whatsapp_payment_due_enabled', 'whatsapp_return_reminders_enabled', 'whatsapp_post_rental_enabled'] as $flag) {
+                if (isset($values[$flag])) $values[$flag] = $values[$flag] === '1' ? '1' : '0';
+            }
+            if (isset($values['whatsapp_provider']) && !in_array($values['whatsapp_provider'], ['cloud_api', 'callmebot'], true)) {
+                $values['whatsapp_provider'] = 'callmebot';
+            }
+            if (($values['admin_whatsapp_phone'] ?? '') !== '') {
+                $phone = (new MpesaService())->normalizePhone($values['admin_whatsapp_phone']);
+                if (!preg_match('/^\d{10,15}$/', $phone)) $errors[] = 'Admin WhatsApp phone is not a valid number. Use the format 2547XXXXXXXX.';
+                else $values['admin_whatsapp_phone'] = $phone;
+            }
+            if (isset($values['whatsapp_template_language']) && !WhatsAppService::isValidLanguage($values['whatsapp_template_language'])) {
+                $errors[] = 'Template language must be a code such as en, en_US or en_GB, exactly as shown on the template in Meta.';
+            }
+            foreach ($values as $key => $value) {
+                if (str_starts_with($key, 'whatsapp_template_') && $key !== 'whatsapp_template_language' && $value !== '' && !WhatsAppService::isValidTemplateName($value)) {
+                    $errors[] = "Template name \"{$value}\" is not valid. Use lowercase letters, numbers and underscores, exactly as named in Meta.";
+                }
+            }
+            if ($errors) {
+                flash('error', implode(' ', $errors));
+                redirect('admin/settings#' . self::settingsTabFor($group));
+            }
+            $whatsapp = new WhatsAppService();
+            if (($values['whatsapp_enabled'] ?? '0') === '1') {
+                if (($values['whatsapp_provider'] ?? '') === 'cloud_api' && !$whatsapp->isCloudConfigured()) {
+                    $warning = 'Saved, but WhatsApp will not send yet: WHATSAPP_CLOUD_ACCESS_TOKEN and WHATSAPP_CLOUD_PHONE_NUMBER_ID are missing from .env.';
+                } elseif (($values['whatsapp_provider'] ?? '') === 'callmebot' && CALLMEBOT_APIKEY === '') {
+                    $warning = 'Saved, but WhatsApp will not send yet: CALLMEBOT_APIKEY is missing from .env.';
+                } elseif (($values['admin_whatsapp_phone'] ?? '') === '') {
+                    $warning = 'Saved, but admin WhatsApp alerts need an Admin WhatsApp phone.';
+                }
+            }
+        }
+
         SettingsService::make()->saveGroup($group, $values);
+        if ($warning !== null) {
+            flash('error', $warning);
+            redirect('admin/settings#' . self::settingsTabFor($group));
+        }
         flash('success', ucfirst($group) . ' settings updated.');
         redirect('admin/settings#' . self::settingsTabFor($group));
     }

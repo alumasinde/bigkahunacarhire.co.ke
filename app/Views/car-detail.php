@@ -65,8 +65,8 @@ if (!empty($car['image_path'])) {
 
       <?php if (!empty($gallery)): ?>
         <div class="bk-detail-gallery">
-          <?php if (!empty($car['image_path'])): ?><img src="<?= e(car_image_url($car['image_path'])) ?>" alt="" class="car-gallery-thumb active" data-src="<?= e(car_image_url($car['image_path'])) ?>" data-srcset="<?= e(car_image_srcset($car['image_path'])) ?>"><?php endif; ?>
-          <?php foreach ($gallery as $img): ?><img src="<?= e(car_image_url($img['image_path'])) ?>" alt="" class="car-gallery-thumb" data-src="<?= e(car_image_url($img['image_path'])) ?>" data-srcset="<?= e(car_image_srcset($img['image_path'])) ?>"><?php endforeach; ?>
+          <?php if (!empty($car['image_path'])): ?><img src="<?= e(car_image_best_variant($car['image_path'], 480)) ?>" alt="" loading="lazy" decoding="async" class="car-gallery-thumb active" data-src="<?= e(car_image_url($car['image_path'])) ?>" data-srcset="<?= e(car_image_srcset($car['image_path'])) ?>"><?php endif; ?>
+          <?php foreach ($gallery as $img): ?><img src="<?= e(car_image_best_variant($img['image_path'], 480)) ?>" alt="" loading="lazy" decoding="async" class="car-gallery-thumb" data-src="<?= e(car_image_url($img['image_path'])) ?>" data-srcset="<?= e(car_image_srcset($img['image_path'])) ?>"><?php endforeach; ?>
         </div>
         <script>
         document.querySelectorAll('.car-gallery-thumb').forEach(function (thumb) {
@@ -102,6 +102,7 @@ if (!empty($car['image_path'])) {
         <div class="bk-detail-price"><small><?= e($w('vehicle_daily_rate_label')) ?></small><?= money($car['price_per_day']) ?></div>
         <?php $chauffeurFee = CarService::make()->effectiveChauffeurFee($car); ?>
         <?php if ($chauffeurFee > 0): ?><p class="status-text"><i class="fa-solid fa-id-badge"></i> <?= e($w('vehicle_chauffeur_prefix')) ?> +<?= money($chauffeurFee) ?>/day</p><?php endif; ?>
+        <?php $tiers = PricingService::make()->longRentalTiers(); if ($tiers): ?><p class="status-text bk-long-rental-note"><i class="fa-solid fa-tags"></i> <?= e(implode(' · ', array_map(static fn($t) => 'Save ' . rtrim(rtrim(number_format($t['percent'], 2), '0'), '.') . '% on ' . $t['min_days'] . '+ days', array_reverse($tiers)))) ?></p><?php endif; ?>
       <?php endif; ?>
       <div class="bk-status"><span><?= e($w('vehicle_availability_label')) ?></span><strong class="<?= $isBookable ? 'status-available' : 'status-unavailable' ?>"><?= e($isBookable ? 'Available to book' : 'Temporarily unavailable') ?></strong></div>
       <?php if ($car['status'] === 'booked'): ?><p class="status-text bk-status-note"><i class="fa-solid fa-circle-info"></i> Currently on hire — choose your dates to check availability.</p><?php endif; ?>
@@ -114,8 +115,20 @@ if (!empty($car['image_path'])) {
           <a href="<?= base_url('contact') ?>" class="btn btn-outline btn-on-light btn-block mt-2"><i class="fa-solid fa-file-invoice"></i> <?= e($w('vehicle_quote_button', 'Get a Quote')) ?></a>
         <?php endif; ?>
       <?php else: ?>
-        <a href="<?= base_url('book?car=' . (int) $car['id']) ?>" class="btn btn-primary btn-block"><i class="fa-solid fa-calendar-check"></i> <?= e($w('vehicle_book_button')) ?></a>
+        <a href="<?= base_url('book?car=' . (int) $car['id']) ?>" class="btn btn-primary btn-block" id="car-book-link"><i class="fa-solid fa-calendar-check"></i> <?= e($w('vehicle_book_button')) ?></a>
         <a href="https://wa.me/<?= e($waNumber) ?>?text=<?= urlencode($w('vehicle_whatsapp_interest') . ' ' . $car['name']) ?>" target="_blank" rel="noopener" class="btn btn-outline btn-on-light btn-block mt-2"><i class="fa-brands fa-whatsapp"></i> <?= e($w('vehicle_whatsapp_button')) ?></a>
+      <?php endif; ?>
+      <?php if (setting('booking', 'car_calendar_enabled', '0') === '1' && empty($isDraftPreview) && $car['status'] !== 'retired'): ?>
+      <div class="car-calendar" id="car-calendar" data-url="<?= e((string) parse_url(base_url('fleet/' . $car['slug'] . '/availability'), PHP_URL_PATH)) ?>" data-book-url="<?= e(base_url('book?car=' . (int) $car['id'])) ?>" hidden>
+        <div class="car-calendar-head">
+          <button type="button" class="car-calendar-nav" data-cal-prev aria-label="Previous month"><i class="fa-solid fa-chevron-left"></i></button>
+          <strong>Availability</strong>
+          <button type="button" class="car-calendar-nav" data-cal-next aria-label="Next month"><i class="fa-solid fa-chevron-right"></i></button>
+        </div>
+        <div class="car-calendar-months" data-cal-months></div>
+        <div class="car-calendar-legend"><span><i class="is-free"></i> Free</span><span><i class="is-partial"></i> Part day</span><span><i class="is-booked"></i> Booked</span></div>
+        <small>Tap a free date to start your booking. Final availability is confirmed when you book.</small>
+      </div>
       <?php endif; ?>
     </div>
   </div>
@@ -168,6 +181,7 @@ if (!$vehicleSchema['category']) unset($vehicleSchema['category']);
   ]
 ], JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE) ?>
 </script>
+<?php if (setting('booking', 'car_calendar_enabled', '0') === '1' && empty($isDraftPreview)): ?><script src="<?= asset('js/car-calendar.js') ?>" defer></script><?php endif; ?>
 <?php view('layouts/footer'); ?>
 <script>
 (function(){

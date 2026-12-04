@@ -22,6 +22,7 @@ final class BookingController
             'cars'              => $carService->search(),
             'carId'             => $preselectedCarId,
             'locationShortcuts' => array_slice(array_values($locationShortcuts), 0, 8),
+            'pricingConfig'     => PricingService::make()->clientConfig(),
         ]);
     }
 
@@ -75,14 +76,69 @@ final class BookingController
         ], JSON_UNESCAPED_SLASHES);
     }
 
+    /** Checks a promo code for the booking form (the server re-checks on submit). */
+    public function promo(): void
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+
+        // Light brake on guessing codes: 20 checks per 10 minutes per visitor.
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            $window = $_SESSION['promo_checks'] ?? ['since' => time(), 'count' => 0];
+            if (time() - (int) $window['since'] > 600) $window = ['since' => time(), 'count' => 0];
+            $window['count']++;
+            $_SESSION['promo_checks'] = $window;
+            if ($window['count'] > 20) {
+                http_response_code(429);
+                echo json_encode(['ok' => false, 'message' => 'Too many attempts. Please wait a few minutes and try again.']);
+                return;
+            }
+        }
+
+        $days = max(1, min(366, (int) ($_GET['days'] ?? 1)));
+        [$promo, $error] = PromoCodeService::make()->validate((string) ($_GET['code'] ?? ''), $days);
+        if ($promo === null) {
+            http_response_code(422);
+            echo json_encode(['ok' => false, 'message' => $error]);
+            return;
+        }
+        echo json_encode([
+            'ok' => true,
+            'code' => $promo['code'],
+            'type' => $promo['discount_type'],
+            'value' => (float) $promo['discount_value'],
+            'maxDiscount' => $promo['max_discount'] !== null ? (float) $promo['max_discount'] : null,
+            'minDays' => (int) $promo['min_days'],
+            'label' => PromoCodeService::describe($promo),
+        ]);
+    }
+
     public function store(): void
     {
+        // A request bigger than post_max_size arrives with an empty $_POST, which
+        // would otherwise look like an expired session.
+        if (self::postTooLarge()) {
+            flash('error', 'Your photos were too large to send. Please use files under 5 MB each and try again.');
+            redirect('book');
+        }
         if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !verify_csrf()) {
             flash('error', 'Your session expired, please try again.');
             redirect('book');
         }
 
         $errors = $this->validate($_POST);
+        $documents = BookingDocumentService::make();
+        if (BookingDocumentService::enabled()) {
+            $errors += array_map(static fn($m) => $m . ' Please choose the file again.', $documents->validate($_FILES));
+            if (BookingDocumentService::required()) {
+                if (!BookingDocumentService::hasFile($_FILES, 'id_document')) {
+                    $errors['id_document'] = 'Please upload a photo of your ID or passport.';
+                }
+                if (($_POST['driver_option'] ?? '') !== 'with_driver' && !BookingDocumentService::hasFile($_FILES, 'driving_licence')) {
+                    $errors['driving_licence'] = 'Please upload a photo of your driving licence.';
+                }
+            }
+        }
 
         if (!empty($errors)) {
             $_SESSION['old_input'] = $_POST;
@@ -101,8 +157,7 @@ final class BookingController
 
         $pickup = new DateTime($_POST['pickup_date']);
         $return = new DateTime($_POST['return_date']);
-        $seconds = $return->getTimestamp() - $pickup->getTimestamp();
-        $days = max(1, (int) ceil($seconds / 86400));
+        $days = PricingService::rentalDays($pickup->format('Y-m-d H:i:s'), $return->format('Y-m-d H:i:s'));
 
         if (!$bookingService->isCarAvailable((int) $car['id'], $pickup->format('Y-m-d H:i:s'), $return->format('Y-m-d H:i:s'))) {
             $_SESSION['old_input'] = $_POST;
@@ -116,12 +171,29 @@ final class BookingController
 
         // Quote-priced vehicles are booked as a quote request: the team sets
         // the price on the booking before any payment can be taken.
+        $promo = null;
+        $promoInput = PromoCodeService::normalize((string) ($_POST['promo_code'] ?? ''));
+        if ($promoInput !== '' && !$isQuote) {
+            [$promo, $promoError] = PromoCodeService::make()->validate($promoInput, $days);
+            if ($promo === null) {
+                $_SESSION['old_input'] = $_POST;
+                $_SESSION['errors'] = ['promo_code' => $promoError];
+                flash('error', $promoError . ' Remove the code or try another one.');
+                redirect('book');
+            }
+        }
+
+        $price = null;
         $totalPrice = 0.0;
         if (!$isQuote) {
-            $totalPrice = $days * (float) $car['price_per_day'];
-            if ($driverOption === 'with_driver') {
-                $totalPrice += $days * $carService->effectiveChauffeurFee($car);
-            }
+            $price = PricingService::make()->quote(
+                (float) $car['price_per_day'],
+                $driverOption === 'with_driver' ? $carService->effectiveChauffeurFee($car) : 0.0,
+                $days,
+                $driverOption === 'with_driver',
+                $promo
+            );
+            $totalPrice = $price['total'];
         }
 
         $firstName = trim($_POST['first_name']);
@@ -158,6 +230,12 @@ final class BookingController
             'driver_option'          => $driverOption,
             'total_days'             => $days,
             'total_price'            => $totalPrice,
+            'subtotal_price'         => $price['subtotal'] ?? null,
+            'discount_amount'        => $price['discount_amount'] ?? 0,
+            'discount_label'         => $price['discount_label'] ?? null,
+            'promo_code_id'          => $price['promo_code_id'] ?? null,
+            'promo_code'             => $price['promo_code'] ?? null,
+            'promo_discount'         => $price['promo_discount'] ?? 0,
             'quote_status'           => $isQuote ? 'pending' : 'none',
             'notes'                  => trim($_POST['notes'] ?? ''),
             'terms_accepted'         => 1,
@@ -169,6 +247,9 @@ final class BookingController
             error_log('[BOOKING CREATE ERROR] ' . $e->getMessage());
             $_SESSION['old_input'] = $_POST;
             $message = $e->getMessage() ?: 'We could not create the booking. Please try again.';
+            if (str_starts_with($message, 'Promo code:')) {
+                $_SESSION['errors'] = ['promo_code' => substr($message, 12)];
+            }
             if (stripos($message, 'booked for part of the selected period') !== false || stripos($message, 'not currently available for booking') !== false) {
                 $_SESSION['errors'] = ['car_id' => 'This vehicle is not available for the selected dates. Please choose another available vehicle or change your dates.'];
                 $message = 'That vehicle has just become unavailable for those dates. We kept your details — choose another available vehicle or change your dates.';
@@ -177,11 +258,21 @@ final class BookingController
             redirect('book');
         }
 
+        if (BookingDocumentService::enabled()) {
+            try {
+                $documents->storeForBooking($bookingId, $_FILES);
+            } catch (Throwable $e) {
+                // The booking stands; the customer can upload again from their booking page.
+                error_log('[BOOKING DOCUMENTS] ' . $e->getMessage());
+            }
+        }
+
         $booking = $bookingService->find($bookingId);
         if ($booking) {
             AuditService::make()->log('booking.created', 'New booking request created.', $bookingId, 'booking', $bookingId, ['booking_ref' => $booking['booking_ref']]);
         }
         $notifications = NotificationService::make();
+        $booking['public_url'] = base_url('booking/' . rawurlencode($booking['booking_ref']) . '/' . $publicToken);
         $notifications->notifyBookingCreated($booking);
         $notifications->notifyAdminNewBooking($booking);
         $_SESSION['last_booking_id'] = $bookingId;
@@ -316,6 +407,49 @@ final class BookingController
             'isAdmin' => false,
             'backUrl' => base_url('book/confirmation?id=' . $bookingId . ($publicToken !== '' ? '&token=' . rawurlencode($publicToken) : '')),
         ]);
+    }
+
+    private static function postTooLarge(): bool
+    {
+        $limit = trim((string) ini_get('post_max_size'));
+        $bytes = (int) $limit;
+        $unit = strtolower(substr($limit, -1));
+        $bytes *= match ($unit) { 'g' => 1024 ** 3, 'm' => 1024 ** 2, 'k' => 1024, default => 1 };
+        return $_SERVER['REQUEST_METHOD'] === 'POST' && $bytes > 0 && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > $bytes;
+    }
+
+    /** Customer uploads ID / licence later from their private booking page. */
+    public function uploadDocuments(string $bookingRef, string $token): void
+    {
+        $back = 'booking/' . rawurlencode($bookingRef) . '/' . rawurlencode($token);
+        if (self::postTooLarge()) {
+            flash('error', 'Those files were too large. Please use files under 5 MB each.');
+            redirect($back);
+        }
+        if (!verify_csrf()) {
+            flash('error', 'Your session expired, please try again.');
+            redirect($back);
+        }
+        $booking = BookingService::make()->findByPublicToken($bookingRef, $token);
+        if (!$booking || !BookingDocumentService::enabled() || in_array($booking['status'], ['completed', 'cancelled'], true)) {
+            http_response_code(404);
+            view('404', ['seo' => seo_for('home')]);
+            return;
+        }
+        $service = BookingDocumentService::make();
+        $errors = $service->validate($_FILES);
+        if ($errors) {
+            flash('error', implode(' ', $errors));
+            redirect($back);
+        }
+        if (!BookingDocumentService::hasFile($_FILES, 'id_document') && !BookingDocumentService::hasFile($_FILES, 'driving_licence')) {
+            flash('error', 'Choose a photo or PDF to upload.');
+            redirect($back);
+        }
+        $saved = $service->storeForBooking((int) $booking['id'], $_FILES);
+        AuditService::make()->log('booking.documents.uploaded', 'Customer uploaded ' . $saved . ' document(s).', (int) $booking['id'], 'booking', (int) $booking['id']);
+        flash('success', 'Thank you, your documents were uploaded securely.');
+        redirect($back);
     }
 
     private function validate(array $input): array

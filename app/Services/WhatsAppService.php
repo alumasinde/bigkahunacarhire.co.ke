@@ -57,8 +57,13 @@ final class WhatsAppService
     }
 
     /** Send an approved WhatsApp template using the Cloud API. */
-    public function sendTemplate(string $toPhone, string $templateName, array $bodyParameters = [], string $language = 'en_US'): ?string
+    public function sendTemplate(string $toPhone, string $templateName, array $bodyParameters = [], ?string $language = null): ?string
     {
+        $templateName = trim($templateName);
+        if (!self::isValidTemplateName($templateName)) {
+            throw new RuntimeException("Invalid WhatsApp template name: {$templateName}. Use lowercase letters, numbers and underscores, exactly as it appears in Meta.");
+        }
+        $language = $language ?? self::templateLanguage();
         if (!$this->isCloudConfigured()) {
             throw new RuntimeException('WhatsApp Cloud API is not configured. Set WHATSAPP_CLOUD_ACCESS_TOKEN and WHATSAPP_CLOUD_PHONE_NUMBER_ID.');
         }
@@ -68,7 +73,7 @@ final class WhatsAppService
         }
         $parameters = [];
         foreach ($bodyParameters as $value) {
-            $parameters[] = ['type' => 'text', 'text' => (string)$value];
+            $parameters[] = ['type' => 'text', 'text' => self::templateText((string)$value)];
         }
         $payload = [
             'messaging_product' => 'whatsapp',
@@ -87,6 +92,44 @@ final class WhatsAppService
             ]];
         }
         return $this->cloudRequest($payload);
+    }
+
+    /** Template language code from settings (must match the language the template was approved in). */
+    public static function templateLanguage(): string
+    {
+        $language = trim((string)setting('notifications', 'whatsapp_template_language', 'en_US'));
+        return self::isValidLanguage($language) ? $language : 'en_US';
+    }
+
+    public static function isValidLanguage(string $language): bool
+    {
+        return (bool)preg_match('/^[a-z]{2,3}(_[A-Z]{2})?$/', $language);
+    }
+
+    public static function isValidTemplateName(string $name): bool
+    {
+        return (bool)preg_match('/^[a-z0-9_]{1,512}$/', $name);
+    }
+
+    /**
+     * Meta rejects template values that are empty, contain new lines or tabs,
+     * or have more than four spaces in a row, so a customer name or address
+     * typed with a line break would make the whole message fail.
+     */
+    public static function templateText(string $value): string
+    {
+        $value = (string)preg_replace('/[
+	]+/u', ' ', $value);
+        $value = (string)preg_replace('/ {4,}/', '   ', $value);
+        $value = trim($value);
+        if (mb_strlen($value) > 1000) $value = mb_substr($value, 0, 997) . '...';
+        return $value === '' ? '-' : $value;
+    }
+
+    /** True when a webhook event belongs to the phone number this site sends from. */
+    public function ownsPhoneNumberId(string $phoneNumberId): bool
+    {
+        return WHATSAPP_CLOUD_PHONE_NUMBER_ID !== '' && hash_equals(WHATSAPP_CLOUD_PHONE_NUMBER_ID, $phoneNumberId);
     }
 
     /** Verify the GET challenge sent by Meta when configuring webhooks. */
@@ -139,6 +182,7 @@ final class WhatsAppService
                 'Content-Type: application/json',
             ],
             CURLOPT_TIMEOUT => 20,
+            CURLOPT_CONNECTTIMEOUT => 5,
         ]);
         $response = curl_exec($ch);
         $error = curl_error($ch);
@@ -149,10 +193,27 @@ final class WhatsAppService
         }
         $decoded = json_decode($response, true);
         if ($httpCode < 200 || $httpCode >= 300) {
-            $detail = is_array($decoded) ? json_encode($decoded, JSON_UNESCAPED_SLASHES) : $response;
-            throw new RuntimeException('WhatsApp Cloud API HTTP ' . $httpCode . ': ' . $detail);
+            $code = (string)($decoded['error']['code'] ?? '');
+            $message = (string)($decoded['error']['message'] ?? $response);
+            throw new RuntimeException('WhatsApp Cloud API HTTP ' . $httpCode . ($code !== '' ? " (#{$code})" : '') . ': ' . $message . self::errorHint($code));
         }
         return $decoded['messages'][0]['id'] ?? null;
+    }
+
+    /** Plain-language hint for the Meta errors people hit most often. */
+    private static function errorHint(string $code): string
+    {
+        return match ($code) {
+            '190' => ' Hint: the access token has expired or was revoked. Use a permanent System User token.',
+            '132001' => ' Hint: the template name or language does not match an approved template. Check them in Settings, and run php bin/whatsapp-templates.php.',
+            '132000', '132018', '100' => ' Hint: the number of template values does not match the template, or a value is not allowed.',
+            '131030' => ' Hint: this recipient is not on the allowed list of a test number. Add it in Meta, or use a live business number.',
+            '131047' => ' Hint: more than 24 hours have passed since the customer last wrote. Only a template can be sent.',
+            '131026' => ' Hint: the recipient cannot receive this message (not on WhatsApp, or an old app).',
+            '133010' => ' Hint: the sending phone number is not registered with the Cloud API.',
+            '10', '200' => ' Hint: the token lacks whatsapp_business_messaging permission for this number.',
+            default => '',
+        };
     }
 
     private function sendCallMeBot(string $toPhone, string $message): void

@@ -20,12 +20,12 @@
 </div>
 <div class="stat-grid" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr));">
   <div class="stat-card"><i class="fa-solid fa-hashtag"></i><strong><?= e($booking['booking_ref']) ?></strong><span>Reference</span></div>
-  <div class="stat-card"><i class="fa-solid fa-money-bill-wave"></i><strong data-role="total-price-stat"><?= e(booking_total_label($booking)) ?></strong><span><?= (int) $booking['total_days'] ?> day(s)</span></div>
+  <div class="stat-card"><i class="fa-solid fa-money-bill-wave"></i><strong data-role="total-price-stat"><?= e(booking_total_label($booking)) ?></strong><span><?= (int) $booking['total_days'] ?> day(s)<?php if ($savings = booking_savings_note($booking)): ?><br><small title="Discounts included in the total">Includes <?= e($savings) ?></small><?php endif; ?></span></div>
   <div class="stat-card"><i class="fa-solid fa-circle-check"></i><strong data-role="status-stat"><?= e(ucfirst($booking['status'])) ?></strong><span>Status</span></div>
   <div class="stat-card"><i class="fa-solid fa-credit-card"></i><strong data-role="payment-stat"><?= $payment ? e(ucfirst($payment['status'])) : 'None' ?></strong><span>Payment</span></div>
 </div>
 
-<?php if (in_array($booking['quote_status'] ?? 'none', ['pending', 'quoted'], true) && in_array($booking['status'], ['pending', 'confirmed'], true) && Auth::can('bookings.manage')): ?>
+<?php if (in_array($booking['quote_status'] ?? 'none', ['pending', 'quoted'], true) && in_array($booking['status'], ['pending', 'confirmed', 'ongoing'], true) && Auth::can('bookings.manage')): ?>
 <div class="card" id="booking-quote">
   <div class="card-header"><h2><i class="fa-solid fa-file-invoice"></i> <?= booking_quote_pending($booking) ? 'Quote requested — set the price' : 'Quoted price' ?></h2></div>
   <p style="color:var(--color-text-faint);margin-top:0;">
@@ -64,6 +64,35 @@
   <div class="form-row" style="margin-top:14px;">
     <div><small style="color:var(--color-text-faint);text-transform:uppercase;">WhatsApp Updates</small><p><?= !empty($booking['whatsapp_opt_in']) ? '<span class="badge badge-confirmed">Opted in</span>' : '<span class="badge badge-cancelled">Not opted in</span>' ?></p></div>
   </div>
+</div>
+
+<?php $bookingDocs = BookingDocumentService::make()->forBooking((int) $booking['id']); ?>
+<div class="card">
+  <div class="card-header"><h2><i class="fa-solid fa-id-card"></i> Customer Documents</h2></div>
+  <?php if (!$bookingDocs): ?>
+    <p class="card-muted-text">No ID or licence uploaded yet. Customers can upload them from the private booking link in their confirmation email<?= BookingDocumentService::enabled() ? '' : ' (uploads are switched off in Settings → Rental Policy & Legal)' ?>.</p>
+  <?php else: ?>
+    <div class="table-wrap"><table class="data-table">
+      <thead><tr><th>Document</th><th>Uploaded</th><th>Size</th><th>Actions</th></tr></thead>
+      <tbody>
+      <?php foreach ($bookingDocs as $doc): ?>
+        <tr>
+          <td><?= e(BookingDocumentService::TYPES[$doc['doc_type']] ?? $doc['doc_type']) ?> <small class="table-thumb"><?= $doc['mime_type'] === 'application/pdf' ? 'PDF' : 'Photo' ?></small></td>
+          <td><?= e(date('d M Y, H:i', strtotime($doc['created_at']))) ?></td>
+          <td><?= number_format(((int) $doc['file_size']) / 1024, 0) ?> KB</td>
+          <td>
+            <a href="<?= base_url('admin/booking-documents/' . (int) $doc['id'] . '/download') ?>" class="btn btn-outline btn-sm" target="_blank" rel="noopener"><i class="fa-solid fa-eye"></i> View</a>
+            <?php if (Auth::can('bookings.manage')): ?>
+            <form action="<?= base_url('admin/booking-documents/' . (int) $doc['id'] . '/delete') ?>" method="post" style="display:inline;" onsubmit="return confirm('Delete this document? This cannot be undone.');">
+              <?= csrf_field() ?><button type="submit" class="btn btn-danger btn-sm" aria-label="Delete document"><i class="fa-solid fa-trash"></i></button>
+            </form>
+            <?php endif; ?>
+          </td>
+        </tr>
+      <?php endforeach; ?>
+      </tbody>
+    </table></div>
+  <?php endif; ?>
 </div>
 
 <div class="card">
@@ -140,6 +169,22 @@
         </form>
       </div>
     <?php endif; ?>
+  <?php endif; ?>
+</div>
+<?php endif; ?>
+
+<?php if ($booking['status'] === 'completed' && Auth::can('bookings.manage')):
+  $reviewSent = NotificationService::make()->hasSent((int) $booking['id'], 'review_request_direct'); ?>
+<div class="card">
+  <div class="card-header"><h2><i class="fa-solid fa-star"></i> Customer Review</h2></div>
+  <?php if ($reviewSent): ?>
+    <p class="card-muted-text">A review request has been sent to this customer.</p>
+  <?php else: ?>
+    <p class="card-muted-text">Ask the customer to review their rental on Google. This also happens automatically <?= (int) setting('reviews', 'review_request_delay_hours', '24') ?> hours after completion when switched on in Settings.</p>
+    <form action="<?= base_url('admin/bookings/' . (int) $booking['id'] . '/review-request') ?>" method="post">
+      <?= csrf_field() ?>
+      <button type="submit" class="btn btn-outline btn-sm"><i class="fa-solid fa-paper-plane"></i> Send review request now</button>
+    </form>
   <?php endif; ?>
 </div>
 <?php endif; ?>

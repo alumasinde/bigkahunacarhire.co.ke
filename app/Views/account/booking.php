@@ -17,7 +17,7 @@
       <div>
         <div class="card customer-rental-card">
           <div class="customer-car-heading">
-            <?php if(!empty($booking['image_path'])): ?><img src="<?= e(car_image_url($booking['image_path'])) ?>" alt="<?= e($booking['car_name']) ?>"><?php else: ?><div class="customer-car-placeholder"><i class="fa-solid fa-car"></i></div><?php endif; ?>
+            <?php if(!empty($booking['image_path'])): ?><img src="<?= e(car_image_best_variant($booking['image_path'], 800)) ?>" alt="<?= e($booking['car_name']) ?>"><?php else: ?><div class="customer-car-placeholder"><i class="fa-solid fa-car"></i></div><?php endif; ?>
             <div><span class="section-eyebrow"><?= e($booking['driver_option']==='with_driver'?'WITH CHAUFFEUR':'SELF-DRIVE') ?></span><h2><?= e($booking['car_name']) ?></h2><p><?= e($booking['brand'].' '.$booking['model']) ?><?= $booking['plate_number']?' · '.e($booking['plate_number']):'' ?></p></div>
           </div>
           <div class="customer-trip-grid">
@@ -67,6 +67,7 @@
           <div class="payment-due-box">
             <span>Booking total</span>
             <strong><?= e(booking_total_label($booking)) ?></strong>
+            <?php if ($savings = booking_savings_note($booking)): ?><small class="booking-savings">Includes <?= e($savings) ?></small><?php endif; ?>
             <div><span>Paid</span><b><?= money($accountPaid) ?></b></div>
             <div><span>Balance</span><b><?= money($accountBalance) ?></b></div>
           </div>
