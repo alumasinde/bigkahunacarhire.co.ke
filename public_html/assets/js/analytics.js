@@ -1,25 +1,58 @@
-// Google Analytics 4 cookie banner and events (Consent Mode v2, advanced).
+// Google Analytics 4 + Meta (Facebook) Pixel: cookie banner and events.
 //
-// The Google tag itself is printed in <head> by app/Views/layouts/header.php,
-// with analytics_storage 'denied' by default, so Google can always detect it
-// but no analytics cookies are set until the visitor accepts. Accepting
-// switches analytics_storage to 'granted'; declining keeps it denied and
-// removes any GA cookies. Pages report events through window.bkTrack(name,
-// params), which is always defined and does nothing when GA is off.
+// The Google tag and the Pixel are printed in <head> by
+// app/Views/layouts/header.php. With consent required, GA starts with
+// analytics_storage 'denied' and the Pixel with fbq('consent','revoke'), so
+// neither stores cookies or sends Pixel events until the visitor accepts.
+// Pages report events through window.bkTrack(name, params), which is always
+// defined; GA gets the GA4 event and the Pixel gets the matching Meta event.
 (function () {
     'use strict';
 
     var config = window.bkAnalytics;
-    var active = !!(config && config.measurementId && typeof window.gtag === 'function');
+    var pixel = window.bkPixel;
+    var gaActive = !!(config && config.measurementId && typeof window.gtag === 'function');
+    var pxActive = !!(pixel && pixel.pixelId && typeof window.fbq === 'function');
+    var active = gaActive || pxActive;
 
-    // Returns true when the event was handed to the Google tag.
+    // GA4 event name -> Meta standard event.
+    var META_EVENTS = {
+        view_item: 'ViewContent',
+        begin_checkout: 'InitiateCheckout',
+        generate_lead: 'Lead',
+        add_payment_info: 'AddPaymentInfo',
+        purchase: 'Purchase',
+        whatsapp_click: 'Contact',
+        contact_click: 'Contact'
+    };
+
+    function metaParams(params) {
+        params = params || {};
+        var out = {};
+        if (typeof params.value === 'number' && params.value > 0) out.value = params.value;
+        if (params.currency) out.currency = params.currency;
+        if (params.items && params.items.length) {
+            out.content_ids = params.items.map(function (i) { return String(i.item_id); });
+            out.content_name = params.items[0].item_name;
+            out.content_type = 'product';
+        }
+        if (params.method) out.content_category = params.method;
+        return out;
+    }
+
+    // Returns true when the event was handed to GA or the Pixel.
     window.bkTrack = function (name, params) {
         if (!active) return false;
-        window.gtag('event', name, params || {});
+        if (gaActive) window.gtag('event', name, params || {});
+        if (pxActive && META_EVENTS[name]) {
+            var opts = params && params.transaction_id ? { eventID: name + '_' + params.transaction_id } : undefined;
+            window.fbq('track', META_EVENTS[name], metaParams(params), opts);
+        }
         return true;
     };
 
     if (!active) return;
+    var consentRequired = !!((config && config.consentRequired) || (pixel && pixel.consentRequired));
 
     var STORAGE_KEY = 'bk_analytics_consent_v1';
     var banner = document.getElementById('consent-bar');
@@ -29,13 +62,13 @@
     function showBanner() { if (banner) banner.hidden = false; }
     function hideBanner() { if (banner) banner.hidden = true; }
 
-    // Remove Google Analytics cookies (_ga, _ga_XXXX) for this site.
+    // Remove Google Analytics (_ga, _ga_XXXX) and Meta Pixel (_fbp, _fbc) cookies.
     function clearGaCookies() {
         var host = window.location.hostname;
         var domains = ['', host, '.' + host.replace(/^www\./, '')];
         document.cookie.split(';').forEach(function (part) {
             var name = part.split('=')[0].trim();
-            if (name !== '_ga' && name.indexOf('_ga_') !== 0) return;
+            if (name !== '_ga' && name.indexOf('_ga_') !== 0 && name !== '_fbp' && name !== '_fbc') return;
             domains.forEach(function (d) {
                 document.cookie = name + '=; Max-Age=0; path=/' + (d ? '; domain=' + d : '');
             });
@@ -45,12 +78,13 @@
     function save(value) {
         choice = value;
         try { window.localStorage.setItem(STORAGE_KEY, value); } catch (e) {}
-        window.gtag('consent', 'update', { analytics_storage: value === 'granted' ? 'granted' : 'denied' });
+        if (gaActive) window.gtag('consent', 'update', { analytics_storage: value === 'granted' ? 'granted' : 'denied' });
+        if (pxActive) window.fbq('consent', value === 'granted' ? 'grant' : 'revoke');
         if (value !== 'granted') clearGaCookies();
         hideBanner();
     }
 
-    if (config.consentRequired && choice !== 'granted' && choice !== 'denied') {
+    if (consentRequired && choice !== 'granted' && choice !== 'denied') {
         showBanner();
     }
 

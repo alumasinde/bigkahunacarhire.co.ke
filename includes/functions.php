@@ -329,6 +329,52 @@ function analytics_config(): ?array
     ];
 }
 
+/**
+ * Meta (Facebook) Pixel settings, or null when it is off or the Pixel ID is
+ * missing. Uses the same cookie-consent switch as Google Analytics.
+ *
+ * @return array{pixelId:string,consentRequired:bool}|null
+ */
+function meta_pixel_config(): ?array
+{
+    if (setting('meta_pixel', 'enabled', '0') !== '1') {
+        return null;
+    }
+    $id = trim(setting('meta_pixel', 'pixel_id'));
+    if (!preg_match('/^\d{10,20}$/', $id)) {
+        return null;
+    }
+    return [
+        'pixelId'         => $id,
+        'consentRequired' => setting('analytics', 'analytics_consent_required', '1') !== '0',
+    ];
+}
+
+/**
+ * Pull a Pixel ID out of whatever was pasted: the ID itself or Meta's whole
+ * snippet (fbq('init', '123...') or the noscript ?id=123... link).
+ */
+function meta_pixel_id_from_input(string $input): string
+{
+    $input = trim($input);
+    if (preg_match('/fbq\(\s*[\'"]init[\'"]\s*,\s*[\'"](\d{10,20})[\'"]/', $input, $m)) {
+        return $m[1];
+    }
+    if (preg_match('/[?&]id=(\d{10,20})/', $input, $m)) {
+        return $m[1];
+    }
+    $digits = preg_replace('/\D+/', '', $input) ?? '';
+    return preg_match('/^\d{10,20}$/', $digits) ? $digits : '';
+}
+
+/** True when a cookie banner must be shown before GA / Meta Pixel cookies. */
+function tracking_consent_required(): bool
+{
+    $ga = analytics_config();
+    $px = meta_pixel_config();
+    return ($ga && $ga['consentRequired']) || ($px && $px['consentRequired']);
+}
+
 function label_from_key(string $key): string
 {
     return ucwords(str_replace('_', ' ', $key));

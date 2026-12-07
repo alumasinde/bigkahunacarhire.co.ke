@@ -96,6 +96,45 @@ $gaVal = static fn(string $key, string $default): string => (string) ($gaOld[$ke
   </form>
 </div>
 
+<?php
+$pxOld = $_SESSION['old_meta_pixel'] ?? [];
+unset($_SESSION['old_meta_pixel']);
+$pxEnabled = (string) ($pxOld['enabled'] ?? setting('meta_pixel', 'enabled', '0'));
+$pxId = setting('meta_pixel', 'pixel_id');
+?>
+<div data-settings-tab="integrations" class="card" id="meta-pixel-settings">
+  <div class="card-header"><h2><i class="fa-brands fa-facebook"></i> Meta (Facebook) Pixel</h2></div>
+  <p style="color:var(--color-text-faint);font-size:0.85rem;margin-bottom:16px;">
+    Tracks visits and bookings for your Facebook and Instagram ads. Paste the whole Pixel code from
+    Meta Events Manager, or just the Pixel ID: the site keeps only the ID and adds the code to every
+    public page itself. It follows the same cookie banner as Google Analytics, so nothing is sent
+    until a visitor accepts (when consent is required above).
+  </p>
+  <?php if (meta_pixel_config()): ?>
+    <div class="settings-security-note"><i class="fa-solid fa-circle-check"></i><span><strong>Pixel is live</strong> with ID <code><?= e($pxId) ?></code>. Check it in Meta Events Manager → Test events, or with the Meta Pixel Helper browser extension.</span></div>
+  <?php endif; ?>
+  <form action="<?= base_url('admin/settings/save') ?>" method="post">
+    <?= csrf_field() ?>
+    <input type="hidden" name="group" value="meta_pixel">
+    <div class="form-row">
+      <div class="form-group">
+        <label for="meta_pixel_enabled">Meta Pixel</label>
+        <select id="meta_pixel_enabled" name="settings[enabled]">
+          <option value="0" <?= $pxEnabled !== '1' ? 'selected' : '' ?>>Disabled</option>
+          <option value="1" <?= $pxEnabled === '1' ? 'selected' : '' ?>>Enabled</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-group">
+      <label for="meta_pixel_code">Pixel code or Pixel ID</label>
+      <textarea id="meta_pixel_code" name="settings[pixel_code]" rows="4" spellcheck="false" autocomplete="off" placeholder="Paste the code that starts with &lt;!-- Facebook Pixel Code --&gt;, or just the ID, e.g. 974987068803765"><?= e((string) ($pxOld['pixel_code'] ?? $pxId)) ?></textarea>
+      <small style="color:var(--color-text-faint);">Leave as is to keep the current ID. Only the number is saved; no other script from the paste is added to the site.</small>
+    </div>
+    <p style="color:var(--color-text-faint);font-size:0.8rem;">Events sent: <code>PageView</code> on every page, <code>ViewContent</code> (car page), <code>InitiateCheckout</code> (booking form), <code>Lead</code> (booking or contact form), <code>AddPaymentInfo</code> (M-Pesa prompt sent), <code>Purchase</code> (booking fully paid) and <code>Contact</code> (WhatsApp, phone or email clicks).</p>
+    <button type="submit" class="btn btn-primary"><i class="fa-solid fa-floppy-disk"></i> Save Pixel Settings</button>
+  </form>
+</div>
+
 <div data-settings-tab="website" class="card">
   <div class="card-header"><h2>SEO Settings</h2></div>
   <p style="color:var(--color-text-faint);font-size:0.85rem;margin-bottom:16px;">Controls page titles, meta descriptions and other SEO metadata across the site. Per-page fields (e.g. <code>home_title</code>) override the site-wide defaults.</p>

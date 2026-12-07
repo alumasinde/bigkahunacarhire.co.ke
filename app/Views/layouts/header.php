@@ -34,6 +34,27 @@ if ($gaConfig): ?>
   gtag('config', window.bkAnalytics.measurementId);
 </script>
 <?php endif; ?>
+<?php
+// Meta (Facebook) Pixel. Pixel ID set in Admin -> Settings -> Integrations.
+// With consent required, the Pixel loads but sends nothing until the visitor
+// accepts the cookie banner (fbq consent revoke/grant, assets/js/analytics.js).
+$pxConfig = meta_pixel_config();
+if ($pxConfig): ?>
+<script>
+  window.bkPixel = <?= json_encode($pxConfig, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
+  !function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');
+  (function(){
+    var granted = !window.bkPixel.consentRequired;
+    try { granted = granted || localStorage.getItem('bk_analytics_consent_v1') === 'granted'; } catch (e) {}
+    if (!granted) fbq('consent', 'revoke');
+    fbq('init', window.bkPixel.pixelId);
+    fbq('track', 'PageView');
+  })();
+</script>
+<?php if (!$pxConfig['consentRequired']): ?>
+<noscript><img height="1" width="1" style="display:none" alt="" src="https://www.facebook.com/tr?id=<?= e($pxConfig['pixelId']) ?>&amp;ev=PageView&amp;noscript=1"></noscript>
+<?php endif; ?>
+<?php endif; ?>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title><?= e($seo['title']) ?></title>
 <meta name="description" content="<?= e($seo['description']) ?>">

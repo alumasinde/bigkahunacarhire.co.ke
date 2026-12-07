@@ -48,15 +48,15 @@
     </div>
     <div class="footer-bottom">
       &copy; <?= date('Y') ?> <?= e(setting('general', 'site_name')) ?>. All rights reserved. <?= e($w('footer_credit', '')) ?>
-      <?php if ($gaFooter = analytics_config()): if ($gaFooter['consentRequired']): ?> · <a href="#cookie-settings" data-consent-settings>Cookie settings</a><?php endif; endif; ?>
+      <?php if (tracking_consent_required()): ?> · <a href="#cookie-settings" data-consent-settings>Cookie settings</a><?php endif; ?>
     </div>
   </div>
 </footer>
 
-<?php $gaFooter = analytics_config(); ?>
-<?php if ($gaFooter && $gaFooter['consentRequired']): ?>
+<?php if (tracking_consent_required()):
+  $trackers = array_filter([analytics_config() ? 'Google Analytics' : null, meta_pixel_config() ? 'Meta (Facebook) Pixel' : null]); ?>
 <div class="consent-bar" id="consent-bar" role="dialog" aria-label="Analytics consent" hidden>
-  <p>We use Google Analytics cookies to understand how visitors use our site and which cars are most popular. No analytics cookies are stored on your device unless you agree. Learn more in our <a href="<?= base_url('privacy') ?>">Privacy Policy</a>.</p>
+  <p>We use <?= e(implode(' and ', $trackers)) ?> cookies to understand how visitors use our site, which cars are most popular<?= meta_pixel_config() ? ' and how our Facebook and Instagram ads perform' : '' ?>. No such cookies are stored on your device unless you agree. Learn more in our <a href="<?= base_url('privacy') ?>">Privacy Policy</a>.</p>
   <div class="consent-actions">
     <button type="button" class="btn btn-outline btn-sm" data-consent="denied">Decline</button>
     <button type="button" class="btn btn-primary btn-sm" data-consent="granted">Accept analytics</button>

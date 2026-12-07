@@ -1575,7 +1575,7 @@ final class AdminController
             'booking'                => 'rentals',
             'notifications'          => 'notifications',
             'legal', 'rental'        => 'rentals',
-            'analytics', 'reviews'   => 'integrations',
+            'analytics', 'reviews', 'meta_pixel' => 'integrations',
             default                  => 'general',
         };
     }
@@ -1727,6 +1727,24 @@ final class AdminController
             }
         }
 
+        if ($group === 'meta_pixel') {
+            $raw = (string) ($values['pixel_code'] ?? '');
+            $pixelId = meta_pixel_id_from_input($raw);
+            $enabled = ($values['enabled'] ?? '0') === '1' ? '1' : '0';
+            $error = null;
+            if (trim($raw) !== '' && $pixelId === '') {
+                $error = 'No Pixel ID found in what you pasted. Paste the whole Pixel code from Meta Events Manager, or just the Pixel ID (a long number, e.g. 974987068803765).';
+            } elseif ($enabled === '1' && $pixelId === '') {
+                $error = 'Add your Pixel code or Pixel ID before enabling the Meta Pixel.';
+            }
+            if ($error !== null) {
+                $_SESSION['old_meta_pixel'] = ['enabled' => $enabled, 'pixel_code' => $raw];
+                flash('error', $error);
+                redirect('admin/settings#integrations');
+            }
+            $values = ['enabled' => $enabled, 'pixel_id' => $pixelId];
+        }
+
         $warning = null;
         if ($group === 'pricing') {
             $clean = [];
@@ -1812,7 +1830,7 @@ final class AdminController
             flash('error', $warning);
             redirect('admin/settings#' . self::settingsTabFor($group));
         }
-        flash('success', ucfirst($group) . ' settings updated.');
+        flash('success', ($group === 'meta_pixel' ? 'Meta Pixel' : ucfirst(str_replace('_', ' ', $group))) . ' settings updated.');
         redirect('admin/settings#' . self::settingsTabFor($group));
     }
 }
