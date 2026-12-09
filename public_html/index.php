@@ -115,6 +115,7 @@ $routes = [
     'GET /admin/partners/{id}'       => ['PartnerAdminController', 'show'],
     'GET /admin/partners/{id}/edit'  => ['PartnerAdminController', 'form'],
     'GET /admin/partners/{id}/statement' => ['PartnerAdminController', 'statement'],
+    'GET /admin/partners/{id}/agreement' => ['PartnerAdminController', 'agreement'],
     'POST /admin/partners/{id}/payout' => ['PartnerAdminController', 'recordPayout'],
     'GET /admin/team'                => ['TeamAdminController', 'index'],
     'GET /admin/team/new'            => ['TeamAdminController', 'form'],

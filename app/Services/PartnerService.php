@@ -19,6 +19,7 @@ declare(strict_types=1);
 final class PartnerService
 {
     public const METHODS = ['mpesa' => 'M-Pesa', 'bank' => 'Bank transfer', 'cash' => 'Cash'];
+    public const CYCLES = ['weekly' => 'Every week', 'biweekly' => 'Every two weeks', 'monthly' => 'Every month'];
 
     public function __construct(private PDO $db) {}
 
@@ -65,6 +66,11 @@ final class PartnerService
             'payout_details' => mb_substr(trim(strip_tags((string)($in['payout_details'] ?? ''))), 0, 255),
             'default_commission_pct' => trim((string)($in['default_commission_pct'] ?? '')),
             'notes' => mb_substr(trim(strip_tags((string)($in['notes'] ?? ''))), 0, 2000),
+            'id_number' => mb_substr(trim(strip_tags((string)($in['id_number'] ?? ''))), 0, 30),
+            'kra_pin' => strtoupper(preg_replace('/\s+/', '', (string)($in['kra_pin'] ?? '')) ?? ''),
+            'address' => mb_substr(trim(strip_tags((string)($in['address'] ?? ''))), 0, 255),
+            'agreement_start' => trim((string)($in['agreement_start'] ?? '')),
+            'payout_cycle' => isset(self::CYCLES[(string)($in['payout_cycle'] ?? '')]) ? (string)$in['payout_cycle'] : 'monthly',
             'is_active' => !empty($in['is_active']) ? 1 : 0,
         ];
         if ($data['first_name'] === '' || $data['last_name'] === '') $errors[] = 'First name and last name are required.';
@@ -74,6 +80,11 @@ final class PartnerService
             $errors[] = 'Commission must be a number from 0 to 100.';
         } else {
             $data['default_commission_pct'] = round((float)$data['default_commission_pct'], 2);
+        }
+        if ($data['kra_pin'] !== '' && !preg_match('/^[A-Z]\d{9}[A-Z]$/', $data['kra_pin'])) $errors[] = 'KRA PIN should look like A012345678B, or leave it empty.';
+        if ($data['agreement_start'] !== '') {
+            $dt = DateTime::createFromFormat('!Y-m-d', $data['agreement_start']);
+            if (!$dt || $dt->format('Y-m-d') !== $data['agreement_start']) $errors[] = 'Enter a valid agreement start date or leave it empty.';
         }
         if ($data['payout_method'] === 'mpesa' && $data['payout_details'] === '') $data['payout_details'] = $data['phone'];
         return [$data, $errors];
@@ -85,18 +96,22 @@ final class PartnerService
             ':f' => $d['first_name'], ':l' => $d['last_name'], ':p' => $d['phone'], ':e' => $d['email'] ?: null,
             ':m' => $d['payout_method'], ':pd' => $d['payout_details'] ?: null, ':c' => $d['default_commission_pct'],
             ':n' => $d['notes'] ?: null, ':a' => $d['is_active'],
+            ':idn' => $d['id_number'] ?: null, ':kra' => $d['kra_pin'] ?: null, ':addr' => $d['address'] ?: null,
+            ':ast' => $d['agreement_start'] ?: null, ':cy' => $d['payout_cycle'],
         ];
         if ($id) {
             $params[':id'] = $id;
             $this->db->prepare(
                 'UPDATE car_partners SET first_name=:f, last_name=:l, phone=:p, email=:e, payout_method=:m, payout_details=:pd,
-                    default_commission_pct=:c, notes=:n, is_active=:a WHERE id=:id'
+                    default_commission_pct=:c, notes=:n, is_active=:a, id_number=:idn, kra_pin=:kra, address=:addr,
+                    agreement_start=:ast, payout_cycle=:cy WHERE id=:id'
             )->execute($params);
             return $id;
         }
         $this->db->prepare(
-            'INSERT INTO car_partners (first_name, last_name, phone, email, payout_method, payout_details, default_commission_pct, notes, is_active)
-             VALUES (:f, :l, :p, :e, :m, :pd, :c, :n, :a)'
+            'INSERT INTO car_partners (first_name, last_name, phone, email, payout_method, payout_details, default_commission_pct, notes, is_active,
+                id_number, kra_pin, address, agreement_start, payout_cycle)
+             VALUES (:f, :l, :p, :e, :m, :pd, :c, :n, :a, :idn, :kra, :addr, :ast, :cy)'
         )->execute($params);
         return (int)$this->db->lastInsertId();
     }
@@ -104,6 +119,17 @@ final class PartnerService
     public function carsFor(int $partnerId): array
     {
         $stmt = $this->db->prepare('SELECT id, name, plate_number, status, partner_commission_pct FROM cars WHERE partner_id = :p ORDER BY name');
+        $stmt->execute([':p' => $partnerId]);
+        return $stmt->fetchAll();
+    }
+
+    /** Cars for the agreement's vehicle schedule (active cars only, not retired). */
+    public function agreementCars(int $partnerId): array
+    {
+        $stmt = $this->db->prepare(
+            "SELECT id, name, brand, model, year, plate_number, partner_commission_pct FROM cars
+             WHERE partner_id = :p AND status <> 'retired' ORDER BY name"
+        );
         $stmt->execute([':p' => $partnerId]);
         return $stmt->fetchAll();
     }

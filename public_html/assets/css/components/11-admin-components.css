@@ -260,3 +260,8 @@ table.data-table tr:hover td { background: #FAFBFB; }
 .partner-upto label { display: inline; text-transform: none; letter-spacing: normal; color: var(--color-text-faint); }
 .partner-upto input[type=date] { width: auto; min-height: 36px; padding: 4px 8px; }
 .partner-filters label { text-transform: none; letter-spacing: normal; }
+
+/* Partner agreement: form section + header buttons */
+.partner-form-section{margin:22px 0 4px;font-size:16px;padding-top:16px;border-top:1px solid var(--color-border,#e6e4de)}
+.partner-form-hint{margin:0 0 14px;color:var(--color-text-faint);font-size:13px}
+.partner-head-actions{display:flex;gap:8px;flex-wrap:wrap}

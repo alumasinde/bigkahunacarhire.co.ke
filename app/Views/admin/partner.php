@@ -15,7 +15,10 @@ $anyEstimate = (bool)array_filter(array_merge($ready, $waiting), static fn($l) =
       <h2><?= e(PartnerService::fullName($partner)) ?><?= $partner['is_active'] ? '' : ' <span class="team-pill team-pill--off">Inactive</span>' ?></h2>
       <p><?= e($partner['phone']) ?><?= $partner['email'] ? ' · ' . e($partner['email']) : '' ?> · Paid by <?= e(PartnerService::METHODS[$partner['payout_method']] ?? 'M-Pesa') ?><?= $partner['payout_details'] ? ' (' . e($partner['payout_details']) . ')' : '' ?> · Default commission <?= e($pct($partner['default_commission_pct'])) ?></p>
     </div>
-    <a href="<?= base_url('admin/partners/' . $pid . '/edit') ?>" class="btn btn-outline"><i class="fa-solid fa-pen"></i> Edit</a>
+    <div class="partner-head-actions">
+      <a href="<?= base_url('admin/partners/' . $pid . '/agreement') ?>" target="_blank" class="btn btn-outline"><i class="fa-solid fa-file-signature"></i> Agreement</a>
+      <a href="<?= base_url('admin/partners/' . $pid . '/edit') ?>" class="btn btn-outline"><i class="fa-solid fa-pen"></i> Edit</a>
+    </div>
   </div>
   <div class="partner-tiles">
     <div class="partner-tile is-main"><small>Ready to pay</small><strong><?= money($statement['total']) ?></strong><span><?= count($ready) ?> completed booking<?= count($ready) === 1 ? '' : 's' ?>, fully paid by customers</span></div>

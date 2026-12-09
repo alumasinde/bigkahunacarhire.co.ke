@@ -153,6 +153,17 @@ final class PartnerAdminController
         ]);
     }
 
+    /** Printable partner agreement, filled from the partner's details and cars. */
+    public function agreement(int $id): void
+    {
+        $this->guard();
+        $partner = $this->partnerOr404($id);
+        view('admin/partner-agreement', [
+            'partner' => $partner,
+            'cars' => PartnerService::make()->agreementCars($id),
+        ]);
+    }
+
     // ------------------------------------------------------------------ report
 
     public function report(): void

@@ -2,6 +2,7 @@
 $p = $partner ?? [];
 $method = $p['payout_method'] ?? 'mpesa';
 $active = $p ? !empty($p['is_active']) : true;
+$cycle = $p['payout_cycle'] ?? 'monthly';
 ?>
 
 <div class="card" style="max-width:820px;">
@@ -38,6 +39,25 @@ $active = $p ? !empty($p['is_active']) : true;
       <input type="text" id="payout_details" name="payout_details" value="<?= e($p['payout_details'] ?? '') ?>" maxlength="255" placeholder="M-Pesa number, or bank name, account name and number">
       <small style="color:var(--color-text-faint);">For M-Pesa, leave empty to use their phone number.</small>
     </div>
+    <h3 class="partner-form-section">Agreement details</h3>
+    <p class="partner-form-hint">Used to fill the partner agreement. You can leave these empty and write them in by hand on the printout.</p>
+    <div class="form-row">
+      <div class="form-group"><label for="id_number">ID or passport number</label><input type="text" id="id_number" name="id_number" value="<?= e($p['id_number'] ?? '') ?>" maxlength="30"></div>
+      <div class="form-group"><label for="kra_pin">KRA PIN</label><input type="text" id="kra_pin" name="kra_pin" value="<?= e($p['kra_pin'] ?? '') ?>" maxlength="20" placeholder="A012345678B" style="text-transform:uppercase;"></div>
+    </div>
+    <div class="form-group"><label for="address">Physical address</label><input type="text" id="address" name="address" value="<?= e($p['address'] ?? '') ?>" maxlength="255" placeholder="e.g. Kilimani, Nairobi"></div>
+    <div class="form-row">
+      <div class="form-group"><label for="agreement_start">Agreement start date</label><input type="date" id="agreement_start" name="agreement_start" value="<?= e($p['agreement_start'] ?? '') ?>"></div>
+      <div class="form-group">
+        <label for="payout_cycle">Pay the owner</label>
+        <select id="payout_cycle" name="payout_cycle">
+          <?php foreach (PartnerService::CYCLES as $key => $label): ?>
+            <option value="<?= e($key) ?>" <?= $cycle === $key ? 'selected' : '' ?>><?= e($label) ?></option>
+          <?php endforeach; ?>
+        </select>
+      </div>
+    </div>
+
     <div class="form-group">
       <label for="notes">Agreement notes <span style="font-weight:400;color:var(--color-text-faint);">optional, admin only</span></label>
       <textarea id="notes" name="notes" rows="3" maxlength="2000" placeholder="e.g. Owner pays servicing; Big Kahuna pays fuel top-ups; agreement signed 10 Dec 2026"><?= e($p['notes'] ?? '') ?></textarea>
