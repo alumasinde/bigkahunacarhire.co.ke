@@ -11,7 +11,7 @@ $w = static fn(string $key, string $default = ''): string => setting('website', 
 
 <section class="bk-hero">
   <?php if ($heroImage): ?>
-    <div class="bk-hero-bg" aria-hidden="true"><?= car_image_picture($heroImagePath, '', ['sizes' => '100vw', 'width' => 1600, 'height' => 900, 'loading' => 'eager', 'fetchpriority' => 'high']) ?></div>
+    <div class="bk-hero-bg" aria-hidden="true"><?= car_image_picture($heroImagePath, 'Car hire in Nairobi - ' . ($heroCar['name'] ?? 'Big Kahuna rental car'), ['sizes' => '100vw', 'width' => 1600, 'height' => 900, 'loading' => 'eager', 'fetchpriority' => 'high']) ?></div>
   <?php endif; ?>
   <div class="container">
     <div class="bk-hero-grid">

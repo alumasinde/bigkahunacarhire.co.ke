@@ -120,7 +120,13 @@ $businessSchema = [
   'address'=>[
     '@type'=>'PostalAddress',
     'streetAddress'=>setting('general','address'),
+    'addressLocality'=>setting('general','address_locality','Nairobi'),
     'addressCountry'=>setting('general','address_country','KE')
+  ],
+  'areaServed'=>[
+    ['@type'=>'City','name'=>'Nairobi'],
+    ['@type'=>'City','name'=>'Mombasa'],
+    ['@type'=>'Country','name'=>'Kenya']
   ],
   'priceRange'=>setting('general','price_range'),
   'openingHours'=>setting('general','opening_hours'),

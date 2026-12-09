@@ -7,7 +7,33 @@ declare(strict_types=1);
  * of thirteen. Run after editing any CSS file:
  *
  *   php bin/build-assets.php
+ *
+ * The output is minified (comments and redundant whitespace removed;
+ * quoted strings are kept verbatim).
  */
+
+function bk_minify_css(string $css): string
+{
+    $parts = preg_split(
+        '~("(?:[^"\\\\]|\\\\.)*"|\'(?:[^\'\\\\]|\\\\.)*\'|/\*.*?\*/)~s',
+        $css, -1, PREG_SPLIT_DELIM_CAPTURE
+    ) ?: [$css];
+    $out = '';
+    foreach ($parts as $part) {
+        if ($part === '' || str_starts_with($part, '/*')) {
+            continue;
+        }
+        if ($part[0] === '"' || $part[0] === "'") {
+            $out .= $part;
+            continue;
+        }
+        $part = preg_replace('/\s+/', ' ', $part);
+        $part = preg_replace('/\s*([{};,>])\s*/', '$1', $part);
+        $part = preg_replace('/:\s+/', ':', $part);
+        $out .= $part;
+    }
+    return trim(str_replace(';}', '}', $out));
+}
 
 $root = dirname(__DIR__);
 $cssRoot = $root . '/public_html/assets/css';
@@ -62,6 +88,8 @@ foreach ($files as $file) {
     $buffer .= file_get_contents($cssRoot . '/' . $file);
     $buffer .= "\n";
 }
+
+$buffer = $banner . bk_minify_css(substr($buffer, strlen($banner))) . "\n";
 
 $target = $cssRoot . '/bundle-' . $version . '.css';
 
