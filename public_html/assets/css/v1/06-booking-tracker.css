@@ -1,0 +1,240 @@
+/* ==========================================================================
+   Booking confirmation + booking tracker (Dec 2026)
+   ========================================================================== */
+
+/* ---- Confirmation page ---- */
+.booking-success-icon {
+  display: grid;
+  place-items: center;
+  margin: 0 auto 1.4rem;
+  border-radius: 50%;
+}
+.booking-success-page h1 { margin-bottom: .5rem; }
+.booking-success-lead { max-width: 560px; margin: 0 auto; color: var(--bk-muted, #6b7072); font-size: .98rem; }
+
+.bk-link-card {
+  max-width: 720px;
+  margin: 1.4rem auto;
+  padding: 18px 20px;
+  border-radius: 16px;
+  background: #fff;
+  border: 1px solid var(--bk-line, #e2e1dc);
+  box-shadow: 0 12px 35px rgba(16,20,22,.06);
+  text-align: left;
+  display: grid;
+  gap: 14px;
+}
+.bk-link-card-copy { display: flex; gap: 14px; align-items: flex-start; }
+.bk-link-card-copy strong { display: block; color: var(--bk-ink, #111516); font-size: 1rem; }
+.bk-link-card-copy span { color: var(--bk-muted, #6b7072); font-size: .88rem; line-height: 1.55; }
+.bk-link-card-icon {
+  flex: 0 0 42px; height: 42px; border-radius: 12px;
+  display: grid; place-items: center;
+  background: #fff7e2; color: var(--bk-gold-dark, #b88416); font-size: 1.05rem;
+}
+.bk-link-card-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.bk-link-card-actions .btn { flex: 1 1 auto; justify-content: center; }
+.btn.is-copied { border-color: #1f9d55 !important; color: #1f9d55 !important; }
+
+.bk-next-steps {
+  max-width: 720px; margin: 1.2rem auto; padding: 20px 22px;
+  border-radius: 16px; background: #fffaf0; border: 1px solid rgba(227,179,60,.35);
+  text-align: left;
+}
+.bk-next-steps h2 { font-size: 1.05rem; margin: 0 0 14px; color: var(--bk-ink, #111516); }
+.bk-next-steps ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.bk-next-steps li { display: grid; grid-template-columns: 32px 1fr; gap: 12px; position: relative; padding-bottom: 16px; }
+.bk-next-steps li:not(:last-child)::before { content: ""; position: absolute; left: 15px; top: 32px; bottom: 2px; width: 2px; background: #eadfc2; }
+.bk-next-steps li > span {
+  width: 32px; height: 32px; border-radius: 50%;
+  display: grid; place-items: center; font-weight: 700; font-size: .85rem;
+  background: #fff; border: 2px solid #e5d7b3; color: #8a7a52; position: relative; z-index: 1;
+}
+.bk-next-steps li.is-done > span { background: #1f9d55; border-color: #1f9d55; color: #fff; }
+.bk-next-steps li.is-current > span { background: var(--bk-gold, #E3B33C); border-color: var(--bk-gold, #E3B33C); color: #111516; box-shadow: 0 0 0 5px rgba(227,179,60,.2); }
+.bk-next-steps strong { display: block; color: var(--bk-ink, #111516); font-size: .95rem; margin-top: 5px; }
+.bk-next-steps small { color: #5f5a4b; font-size: .84rem; line-height: 1.5; }
+.bk-next-steps-note { margin: 4px 0 0; font-size: .85rem; font-weight: 600; color: #5f481b; }
+.bk-next-steps-note i { color: var(--bk-gold-dark, #b88416); margin-right: 4px; }
+
+/* ---- Tracker page ---- */
+.bk-tracker { padding-bottom: 72px; background: var(--bk-cream, #f7f6f2); }
+.bk-tracker-hero { background: #111516; color: #fff; padding: 44px 0 70px; }
+.bk-tracker-hero .section-eyebrow { color: var(--bk-gold-light, #f0cf73); margin: 0; }
+.bk-tracker-hero-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.bk-tracker-hero h1 { color: #fff; font-size: clamp(1.8rem, 4vw, 2.8rem); line-height: 1.1; letter-spacing: -.03em; margin: 0 0 10px; max-width: 760px; }
+.bk-tracker-lead { color: rgba(255,255,255,.78); max-width: 680px; margin: 0 0 22px; font-size: 1rem; line-height: 1.6; }
+.bk-tracker-hero-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 22px; }
+.bk-tracker-hero .btn-outline { color: #fff; border-color: rgba(255,255,255,.45); }
+.bk-tracker-hero .btn-outline:hover { background: rgba(255,255,255,.08); }
+
+.bk-tracker-pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; font-size: .75rem; font-weight: 700; letter-spacing: .02em; white-space: nowrap; }
+.bk-tracker-pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.bk-tracker-pill--action { background: #E3B33C; color: #111516; }
+.bk-tracker-pill--waiting { background: rgba(240,207,115,.16); color: #f0cf73; }
+.bk-tracker-pill--active { background: rgba(52,199,120,.16); color: #5fe0a0; }
+.bk-tracker-pill--done { background: rgba(255,255,255,.12); color: #e6e6e6; }
+.bk-tracker-pill--cancelled { background: rgba(239,83,80,.16); color: #ff8a80; }
+
+.bk-tracker-ref { display: inline-flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border-radius: 12px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); }
+.bk-tracker-ref span { font-size: .7rem; text-transform: uppercase; letter-spacing: .08em; color: rgba(255,255,255,.6); }
+.bk-tracker-ref strong { font-size: 1.05rem; letter-spacing: .06em; color: #fff; }
+.bk-copy-btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 8px; border: 0; background: rgba(255,255,255,.1); color: #fff; font-size: .78rem; font-weight: 600; cursor: pointer; }
+.bk-copy-btn:hover { background: rgba(255,255,255,.18); }
+.bk-copy-btn.is-copied { background: #1f9d55; }
+
+/* Progress steps */
+.bk-progress {
+  list-style: none; margin: -38px 0 22px; padding: 18px 20px;
+  display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px;
+  background: #fff; border-radius: 16px; border: 1px solid var(--bk-line, #e2e1dc);
+  box-shadow: 0 16px 40px rgba(16,20,22,.08); position: relative; z-index: 2;
+}
+.bk-progress-step { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; position: relative; }
+.bk-progress-step:not(:last-child)::after { content: ""; position: absolute; top: 15px; left: calc(50% + 20px); right: calc(-50% + 20px); height: 2px; background: #e6e4dd; }
+.bk-progress-step--done:not(:last-child)::after { background: #1f9d55; }
+.bk-progress-dot { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: .82rem; border: 2px solid #dcdad2; background: #fff; color: #8a8f90; }
+.bk-progress-step--done .bk-progress-dot { background: #1f9d55; border-color: #1f9d55; color: #fff; }
+.bk-progress-step--current .bk-progress-dot { background: #E3B33C; border-color: #E3B33C; color: #111516; box-shadow: 0 0 0 5px rgba(227,179,60,.22); }
+.bk-progress-label { font-size: .78rem; font-weight: 600; color: #6b7072; line-height: 1.3; }
+.bk-progress-step--done .bk-progress-label, .bk-progress-step--current .bk-progress-label { color: #111516; }
+
+/* Layout */
+.bk-tracker-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(320px, 1fr); gap: 20px; align-items: start; }
+.bk-tracker-main, .bk-tracker-side { display: grid; gap: 20px; }
+.bk-tracker-side { position: sticky; top: 92px; }
+.bk-tracker-card { background: #fff; border: 1px solid var(--bk-line, #e2e1dc); border-radius: 16px; padding: 20px; box-shadow: 0 10px 30px rgba(16,20,22,.04); }
+.bk-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 14px; }
+.bk-card-head h2 { font-size: 1.05rem; margin: 0; color: #111516; }
+.bk-card-head h2 i { color: var(--bk-gold-dark, #b88416); margin-right: 6px; }
+.bk-card-head small { color: #6b7072; font-size: .8rem; }
+.bk-muted { color: #6b7072; }
+
+/* Trip card */
+.bk-trip-car { display: grid; grid-template-columns: 180px 1fr; gap: 18px; align-items: center; margin-bottom: 18px; }
+.bk-trip-photo { aspect-ratio: 16 / 10; border-radius: 12px; overflow: hidden; background: #f1f0eb; }
+.bk-trip-photo picture, .bk-trip-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.bk-trip-photo .car-card-placeholder { height: 100%; display: grid; place-items: center; font-size: 2rem; color: #a3a7a8; }
+.bk-trip-car h2 { font-size: 1.35rem; margin: 0 0 10px; color: #111516; letter-spacing: -.02em; }
+.bk-trip-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+.bk-trip-tags span { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; background: #f5f4f0; font-size: .78rem; color: #3d4243; }
+.bk-trip-tags i { color: var(--bk-gold-dark, #b88416); }
+
+.bk-trip-route { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 18px; }
+.bk-trip-stop { display: flex; gap: 12px; padding: 14px; border-radius: 12px; background: #faf9f6; border: 1px solid #efede7; }
+.bk-trip-stop-icon { flex: 0 0 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: #111516; color: #E3B33C; }
+.bk-trip-stop small { display: block; text-transform: uppercase; letter-spacing: .08em; font-size: .66rem; color: #8a8f90; font-weight: 700; }
+.bk-trip-stop strong { display: block; font-size: .92rem; color: #111516; margin: 2px 0; }
+.bk-trip-stop span { font-size: .84rem; color: #4f5557; }
+
+.bk-trip-money { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; margin: 0; border-top: 1px solid #efede7; padding-top: 14px; }
+.bk-trip-money div { padding: 0 12px; border-left: 1px solid #efede7; }
+.bk-trip-money div:first-child { padding-left: 0; border-left: 0; }
+.bk-trip-money dt { font-size: .7rem; text-transform: uppercase; letter-spacing: .08em; color: #8a8f90; font-weight: 700; }
+.bk-trip-money dd { margin: 4px 0 0; font-size: 1.1rem; font-weight: 800; color: #111516; }
+.bk-trip-money small { display: block; font-size: .74rem; color: #6b7072; margin-top: 2px; }
+.bk-trip-money .is-due dd { color: #b26a00; }
+
+/* Payment + other side cards */
+.bk-pay-card .payment-card { box-shadow: none; border: 0; padding: 0; }
+.bk-pay-card .payment-card-manual { border: 0; }
+.bk-pay-card .payment-next-step { display: block; margin-bottom: 12px; color: #4f5557; }
+.bk-paid-state { display: flex; gap: 12px; align-items: center; padding: 14px; border-radius: 12px; background: #eaf7ef; color: #14532d; }
+.bk-paid-state i { font-size: 1.6rem; color: #1f9d55; }
+.bk-paid-state strong { display: block; }
+.bk-paid-state span { font-size: .85rem; }
+.bk-link-btn { display: inline-flex; align-items: center; gap: 6px; margin-top: 14px; font-weight: 600; font-size: .88rem; color: #111516; }
+.bk-save-card p { font-size: .88rem; color: #4f5557; line-height: 1.55; margin: 0 0 12px; }
+.bk-save-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.bk-help-card { display: grid; gap: 4px; font-size: .88rem; color: #4f5557; background: #faf9f6; }
+.bk-help-card > strong { color: #111516; }
+.booking-quote-panel { display: grid; gap: 6px; padding: 14px; border-radius: 12px; background: #fffaf0; border: 1px solid rgba(227,179,60,.35); color: #5f481b; font-size: .88rem; line-height: 1.55; }
+.booking-quote-panel strong { color: #3f2f0c; }
+.booking-docs-status { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; }
+.booking-docs-status li { display: flex; align-items: center; gap: 8px; font-size: .9rem; color: #4f5557; }
+.booking-docs-status li i { color: #c9c8c1; }
+.booking-docs-status li.is-done { color: #14532d; }
+.booking-docs-status li.is-done i { color: #1f9d55; }
+.booking-docs-form { display: grid; gap: 10px; }
+.booking-docs-form label { display: grid; gap: 6px; font-size: .84rem; font-weight: 600; }
+.booking-docs-form small { color: #6b7072; }
+
+@media (max-width: 960px) {
+  .bk-tracker-grid { grid-template-columns: 1fr; }
+  .bk-tracker-side { position: static; }
+  /* Payment first on phones when something is due */
+  .bk-tracker-side { order: -1; }
+}
+@media (max-width: 640px) {
+  .bk-tracker-hero { padding: 30px 0 56px; }
+  .bk-tracker-hero-actions .btn { flex: 1 1 calc(50% - 5px); justify-content: center; }
+  .bk-tracker-hero-actions .btn-primary { flex-basis: 100%; }
+  .bk-progress-step { padding: 4px 0; }
+  .bk-progress-dot { width: 28px; height: 28px; font-size: .75rem; }
+  .bk-progress-step:not(:last-child)::after { top: 32px; left: 13px; }
+  .bk-progress { grid-auto-flow: row; grid-auto-columns: auto; padding: 14px 16px; gap: 0; margin-top: -30px; }
+  .bk-progress-step { flex-direction: row; text-align: left; gap: 12px; padding: 6px 0; }
+  .bk-progress-step:not(:last-child)::after { top: 38px; bottom: -6px; left: 15px; right: auto; width: 2px; height: auto; }
+  .bk-progress-label { font-size: .86rem; }
+  .bk-trip-car { grid-template-columns: 1fr; }
+  .bk-trip-route { grid-template-columns: 1fr; }
+  .bk-trip-money { grid-template-columns: 1fr 1fr 1fr; }
+  .bk-trip-money div { padding: 0 8px; }
+  .bk-trip-money dd { font-size: .95rem; }
+  .bk-link-card-actions .btn { flex: 1 1 100%; }
+  .bk-tracker-card { padding: 16px; }
+}
+
+/* Spacing: the site-wide `body:not(.admin-body) section { padding: 64-96px 0 }`
+   rule was leaking into the tracker's <section> cards and hero. These rules
+   use the same prefix so they win, and set one consistent spacing scale. */
+body:not(.admin-body) .bk-tracker-hero { padding: 40px 0 64px; }
+body:not(.admin-body) .bk-tracker .bk-tracker-card { padding: 22px 24px; }
+body:not(.admin-body) .bk-tracker .bk-help-card { padding: 18px 24px; }
+.bk-tracker-hero-top { margin-bottom: 12px; }
+.bk-tracker-hero h1 { margin-bottom: 10px; }
+.bk-tracker-lead { margin-bottom: 20px; }
+.bk-tracker-hero-actions { margin-bottom: 18px; }
+.bk-progress { margin: -36px 0 24px; }
+.bk-tracker-grid, .bk-tracker-main, .bk-tracker-side { gap: 24px; }
+.bk-tracker { padding-bottom: 64px; }
+.bk-card-head { margin-bottom: 16px; }
+.bk-trip-car { margin-bottom: 20px; }
+.bk-trip-route { margin-bottom: 20px; }
+.bk-trip-money { padding-top: 16px; }
+.bk-pay-card .payment-manual-toggle { margin-top: 16px; }
+.bk-pay-card .booking-quote-panel { margin: 0; }
+
+@media (max-width: 960px) {
+  .bk-tracker-grid, .bk-tracker-main, .bk-tracker-side { gap: 16px; }
+}
+@media (max-width: 640px) {
+  body:not(.admin-body) .bk-tracker-hero { padding: 28px 0 52px; }
+  body:not(.admin-body) .bk-tracker .bk-tracker-card { padding: 18px 16px; }
+  body:not(.admin-body) .bk-tracker .bk-help-card { padding: 16px; }
+  .bk-progress { margin: -30px 0 16px; }
+  .bk-tracker { padding-bottom: 48px; }
+  .bk-card-head { margin-bottom: 12px; }
+  .bk-trip-car { gap: 14px; margin-bottom: 16px; }
+  .bk-trip-route { gap: 10px; margin-bottom: 16px; }
+}
+/* Outline buttons on white cards need a visible border */
+body:not(.admin-body) .bk-tracker-card .btn-outline,
+body:not(.admin-body) .bk-link-card .btn-outline { border: 1.5px solid #111516; color: #111516; background: transparent; }
+body:not(.admin-body) .bk-tracker-card .btn-outline:hover,
+body:not(.admin-body) .bk-link-card .btn-outline:hover { background: #111516; color: #fff; }
+
+/* Phones: one column in the order a customer needs it:
+   payment, trip details, documents, keep-this-page, help. */
+@media (max-width: 960px) {
+  .bk-tracker-grid { display: flex; flex-direction: column; gap: 16px; }
+  .bk-tracker-main, .bk-tracker-side { display: contents; }
+  .bk-pay-card { order: 1; }
+  .bk-trip-card { order: 2; }
+  .booking-docs-card { order: 3; }
+  .bk-save-card { order: 4; }
+  .bk-help-card { order: 5; }
+}
+.bk-save-actions .btn { flex: 1 1 auto; justify-content: center; }
+
+@media (max-width: 640px) { .bk-trip-photo { aspect-ratio: 16 / 9; } }

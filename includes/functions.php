@@ -453,3 +453,89 @@ function payment_method_info(array $payment): array
     }
     return ['M-Pesa STK Push', 'M-Pesa receipt', $receipt];
 }
+
+/**
+ * Customer-facing progress for the booking tracker and confirmation page.
+ * Returns the steps (done / current / todo) and a plain-language headline
+ * telling the customer what is happening and what to do next.
+ *
+ * @return array{cancelled:bool,steps:list<array{key:string,label:string,state:string}>,tone:string,title:string,text:string,pill:string,action:string}
+ */
+function booking_progress(array $booking, float $paid, float $depositTarget, bool $manualPending = false): array
+{
+    $status = (string)($booking['status'] ?? 'pending');
+    $isQuote = ($booking['quote_status'] ?? 'none') !== 'none';
+    $quotePending = booking_quote_pending($booking);
+    $total = (float)($booking['total_price'] ?? 0);
+    $balance = max(0.0, round($total - $paid, 2));
+    $depositPaid = !$quotePending && $paid > 0 && ($paid + 0.009 >= $depositTarget || $balance <= 0.009);
+
+    $done = [
+        'received'  => true,
+        'quote'     => !$quotePending,
+        'deposit'   => $depositPaid || in_array($status, ['confirmed', 'ongoing', 'completed'], true),
+        'confirmed' => in_array($status, ['confirmed', 'ongoing', 'completed'], true),
+        'ongoing'   => in_array($status, ['ongoing', 'completed'], true),
+        'completed' => $status === 'completed',
+    ];
+    $labels = [
+        'received'  => 'Request received',
+        'quote'     => 'Price ready',
+        'deposit'   => 'Deposit paid',
+        'confirmed' => 'Car reserved',
+        'ongoing'   => 'On the road',
+        'completed' => 'Returned',
+    ];
+    if (!$isQuote) unset($labels['quote']);
+
+    $steps = [];
+    $currentSet = false;
+    foreach ($labels as $key => $label) {
+        $state = $done[$key] ? 'done' : ($currentSet ? 'todo' : 'current');
+        if ($state === 'current') $currentSet = true;
+        $steps[] = ['key' => $key, 'label' => $label, 'state' => $state];
+    }
+
+    $pickupTs = strtotime((string)($booking['pickup_date'] ?? '')) ?: time();
+    $returnTs = strtotime((string)($booking['return_date'] ?? '')) ?: time();
+    $daysToPickup = (int)floor((strtotime(date('Y-m-d', $pickupTs)) - strtotime(date('Y-m-d'))) / 86400);
+    $pickupWhen = $daysToPickup > 1 ? "in {$daysToPickup} days" : ($daysToPickup === 1 ? 'tomorrow' : ($daysToPickup === 0 ? 'today' : 'on ' . date('d M', $pickupTs)));
+
+    if ($status === 'cancelled') {
+        return ['cancelled' => true, 'steps' => $steps, 'tone' => 'cancelled', 'pill' => 'Cancelled',
+            'title' => 'This booking was cancelled', 'text' => 'If this is unexpected or you would like to book again, contact us with your booking reference.', 'action' => 'contact'];
+    }
+    if ($status === 'completed') {
+        return ['cancelled' => false, 'steps' => $steps, 'tone' => 'done', 'pill' => 'Completed',
+            'title' => 'Trip completed. Thank you!', 'text' => 'We hope you enjoyed the drive. We would love to have you again.', 'action' => 'none'];
+    }
+    if ($status === 'ongoing') {
+        return ['cancelled' => false, 'steps' => $steps, 'tone' => 'active', 'pill' => 'On hire',
+            'title' => 'Enjoy your trip', 'text' => 'Return the car by ' . date('D d M, H:i', $returnTs) . '.' . ($balance > 0.009 ? ' Balance due: ' . money($balance) . '.' : ''), 'action' => $balance > 0.009 ? 'pay' : 'contact'];
+    }
+    if ($quotePending) {
+        return ['cancelled' => false, 'steps' => $steps, 'tone' => 'waiting', 'pill' => 'Awaiting quote',
+            'title' => 'We are preparing your price', 'text' => 'You will get your quote by phone, WhatsApp or email. Payment opens on this page once it is ready. Nothing to pay yet.', 'action' => 'contact'];
+    }
+    if ($manualPending) {
+        return ['cancelled' => false, 'steps' => $steps, 'tone' => 'waiting', 'pill' => 'Checking payment',
+            'title' => 'We are checking your M-Pesa payment', 'text' => 'Thanks for paying. Our team is confirming the transaction and this page will update once it is verified.', 'action' => 'contact'];
+    }
+    if ($status === 'confirmed') {
+        return ['cancelled' => false, 'steps' => $steps, 'tone' => 'active', 'pill' => 'Reserved',
+            'title' => 'Your car is reserved', 'text' => 'Pickup ' . $pickupWhen . ', ' . date('D d M, H:i', $pickupTs) . '.' . ($balance > 0.009 ? ' Remaining balance ' . money($balance) . ' is due before handover.' : ' Fully paid.'), 'action' => $balance > 0.009 ? 'pay' : 'contact'];
+    }
+    if (!$done['deposit']) {
+        return ['cancelled' => false, 'steps' => $steps, 'tone' => 'action', 'pill' => 'Deposit due',
+            'title' => ($isQuote ? 'Your price is ready. ' : '') . 'Pay the deposit to secure your car',
+            'text' => 'Total ' . money($total) . '. Pay ' . money(max(0, $depositTarget - $paid)) . ' now; the rest is due before handover.', 'action' => 'pay'];
+    }
+    return ['cancelled' => false, 'steps' => $steps, 'tone' => 'waiting', 'pill' => 'Being confirmed',
+        'title' => 'Deposit received. We are confirming your car', 'text' => 'Our team will confirm your reservation shortly.', 'action' => 'contact'];
+}
+
+/** Human label for the driver option stored on a booking. */
+function booking_driver_label(?string $option): string
+{
+    return $option === 'with_driver' ? 'With a driver' : 'Self-drive';
+}

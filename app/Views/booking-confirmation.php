@@ -15,11 +15,21 @@
         <small><?= e($booking['car_name']) ?> &middot; <?= booking_quote_pending($booking) ? 'Quote to follow' : money($booking['total_price']) . ' total' ?><?php if ($savings = booking_savings_note($booking)): ?> &middot; includes <?= e($savings) ?><?php endif; ?></small>
       </div>
 
-      <?php if (!empty($publicToken)): ?>
-        <div class="confirmation-account-note">
-          <i class="fa-solid fa-link"></i>
-          <span><?= e($w('confirmation_private_link')) ?></span>
-          <a href="<?= base_url('booking/' . rawurlencode($booking['booking_ref']) . '/' . rawurlencode($publicToken)) ?>"><?= e($w('confirmation_track_booking')) ?></a>
+      <?php if (!empty($publicToken)):
+        $trackerUrl = base_url('booking/' . rawurlencode($booking['booking_ref']) . '/' . rawurlencode($publicToken)); ?>
+        <div class="bk-link-card">
+          <div class="bk-link-card-copy">
+            <span class="bk-link-card-icon"><i class="fa-solid fa-link"></i></span>
+            <div>
+              <strong>Your private booking page</strong>
+              <span>Check status, pay and upload documents here, no login needed. Save it: we also sent it to you.</span>
+            </div>
+          </div>
+          <div class="bk-link-card-actions">
+            <a class="btn btn-primary" href="<?= e($trackerUrl) ?>"><i class="fa-solid fa-route"></i> <?= e($w('confirmation_track_booking', 'Track booking')) ?></a>
+            <button type="button" class="btn btn-outline btn-on-light" data-copy="<?= e($trackerUrl) ?>"><i class="fa-regular fa-copy"></i> <span>Copy link</span></button>
+            <a class="btn btn-outline btn-on-light" href="https://wa.me/?text=<?= rawurlencode('My Big Kahuna booking ' . $booking['booking_ref'] . ': ' . $trackerUrl) ?>" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i> Send to my WhatsApp</a>
+          </div>
         </div>
       <?php endif; ?>
 
@@ -42,9 +52,15 @@
       ?>
 
       <?php if (booking_quote_pending($booking)): ?>
-        <div class="booking-quote-panel" role="status">
-          <strong><i class="fa-solid fa-file-invoice"></i> Your quotation is being prepared</strong>
-          <span>This vehicle is priced on request. We will send the price for your dates by phone, WhatsApp or email. Use the booking link above to pay the deposit once your quote is ready.</span>
+        <div class="bk-next-steps" role="status">
+          <h2>What happens next</h2>
+          <ol>
+            <li class="is-done"><span><i class="fa-solid fa-check"></i></span><div><strong>Request received</strong><small>Your dates and car are noted.</small></div></li>
+            <li class="is-current"><span>2</span><div><strong>We send your price</strong><small>This car is priced on request. You will get the quote by phone, WhatsApp or email, usually the same day.</small></div></li>
+            <li><span>3</span><div><strong>Pay the deposit</strong><small>Open your booking page and pay with M-Pesa to reserve the car.</small></div></li>
+            <li><span>4</span><div><strong>Pick up and drive</strong><small>Bring your ID<?= ($booking['driver_option'] ?? '') !== 'with_driver' ? ' and driving licence' : '' ?>.</small></div></li>
+          </ol>
+          <p class="bk-next-steps-note"><i class="fa-solid fa-circle-info"></i> Nothing to pay yet.</p>
         </div>
 
       <?php elseif ($balance <= 0): ?>
@@ -90,6 +106,17 @@
             'publicToken' => $publicToken ?? '',
             'title' => $paymentLabel . ' · ' . money(ceil($nextPaymentAmount - 0.009)),
             'intro' => e($mpesaDescription) . ' Current balance: <strong>' . money($balance) . '</strong>.',
+        ]); ?>
+        <?php if (PaymentController::manualAvailable()): ?>
+          <?php view('partials/mpesa-manual', ['booking' => $booking, 'amount' => $nextPaymentAmount, 'publicToken' => $publicToken ?? '', 'compact' => true]); ?>
+        <?php endif; ?>
+
+      <?php elseif (PaymentController::manualAvailable() && $nextPaymentAmount > 0): ?>
+        <?php view('partials/mpesa-manual', [
+            'booking' => $booking,
+            'amount' => $nextPaymentAmount,
+            'publicToken' => $publicToken ?? '',
+            'title' => $paymentLabel . ' · ' . money(ceil($nextPaymentAmount - 0.009)),
         ]); ?>
 
       <?php else: ?>
@@ -138,6 +165,7 @@ document.addEventListener('mpesa:sent', function () {
 <?php endif; ?>
 
 
+<script src="<?= asset('js/booking-tracker.js') ?>" defer></script>
 <?php view('layouts/footer'); ?>
 <?php if ($booking): ?>
 <script>

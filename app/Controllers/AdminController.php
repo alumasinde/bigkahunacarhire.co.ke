@@ -1213,6 +1213,9 @@ final class AdminController
         if (!empty($_POST['notify_customer'])) {
             $updated = $service->find($id);
             if ($updated) {
+                // Fresh private link so the customer can open the booking and pay.
+                // The original link from the confirmation page keeps working.
+                $updated['public_url'] = $service->issueFollowupLink($updated);
                 NotificationService::make()->notifyQuoteReady($updated);
             }
         }
@@ -1571,7 +1574,7 @@ final class AdminController
     {
         return match ($group) {
             'website', 'seo'         => 'website',
-            'payments', 'pricing'    => 'payments',
+            'payments', 'pricing', 'mpesa' => 'payments',
             'booking'                => 'rentals',
             'notifications'          => 'notifications',
             'legal', 'rental'        => 'rentals',
@@ -1770,6 +1773,31 @@ final class AdminController
             ];
             if ($values['enabled'] === '1' && !KopoKopoService::configured()) {
                 $warning = 'Saved, but M-Pesa prompts will not work yet: add the KOPOKOPO_* keys to .env.';
+            }
+        }
+        if ($group === 'mpesa') {
+            $type = (string)($values['manual_type'] ?? 'phone');
+            if (!in_array($type, ['till', 'paybill', 'phone'], true)) $type = 'phone';
+            $number = preg_replace('/\D+/', '', (string)($values['manual_recipient_phone'] ?? '')) ?? '';
+            if ($type === 'phone' && $number !== '') {
+                $number = (new MpesaService())->normalizePhone($number);
+                if (!preg_match('/^254(?:7|1)\d{8}$/', $number)) {
+                    flash('error', 'Enter a valid Safaricom phone number, e.g. 0712345678.');
+                    redirect('admin/settings#payments');
+                }
+            } elseif ($number !== '' && !preg_match('/^\d{5,7}$/', $number)) {
+                flash('error', 'Till and Paybill numbers are 5 to 7 digits.');
+                redirect('admin/settings#payments');
+            }
+            $values = [
+                'manual_enabled' => ($values['manual_enabled'] ?? '0') === '1' ? '1' : '0',
+                'manual_type' => $type,
+                'manual_recipient_phone' => $number,
+                'manual_account' => mb_substr(preg_replace('/[^A-Za-z0-9 -]/', '', (string)($values['manual_account'] ?? '')) ?? '', 0, 20),
+                'manual_recipient_name' => mb_substr(trim(strip_tags((string)($values['manual_recipient_name'] ?? ''))), 0, 80),
+            ];
+            if ($values['manual_enabled'] === '1' && $number === '') {
+                $warning = 'Saved, but manual M-Pesa stays hidden until you add your Till, Paybill or phone number.';
             }
         }
         if ($group === 'booking') {

@@ -117,7 +117,9 @@
                       'publicToken' => '',
                   ]); ?>
                 <?php endif; ?>
-                <?php if (!$mpesaEnabled): ?>
+                <?php if (PaymentController::manualAvailable()): ?>
+                  <?php view('partials/mpesa-manual', ['booking' => $booking, 'amount' => $accountNextAmount, 'publicToken' => '', 'compact' => $mpesaEnabled]); ?>
+                <?php elseif (!$mpesaEnabled): ?>
                   <div class="payment-result payment-result-pending">
                     <span class="payment-result-icon"><i class="fa-solid fa-clock"></i></span>
                     <div><strong>Online payment temporarily unavailable</strong><span>Please check again later or contact us for assistance.</span></div>

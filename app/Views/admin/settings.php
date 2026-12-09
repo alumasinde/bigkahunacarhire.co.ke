@@ -340,6 +340,54 @@ $pxId = setting('meta_pixel', 'pixel_id');
 
     <button type="submit" class="btn btn-primary"><i class="fa-solid fa-floppy-disk"></i> Save Payment Settings</button>
   </form>
+
+  <?php $manualReady = PaymentController::manualAvailable(); $manualType = setting('mpesa', 'manual_type', 'phone'); $manualNumber = setting('mpesa', 'manual_recipient_phone', ''); ?>
+  <hr style="margin:28px 0;border:0;border-top:1px solid var(--color-border, #e2e1dc);">
+  <h3 style="margin:0 0 6px;">Manual M-Pesa (no API needed)</h3>
+  <div class="settings-security-note">
+    <i class="fa-solid <?= $manualReady ? 'fa-circle-check' : 'fa-triangle-exclamation' ?>"></i>
+    <span><strong><?= $manualReady ? 'Customers can pay manually' : 'Manual payment is off' ?></strong>.
+      Customers pay your Till, Paybill or phone number from their M-Pesa menu, then type the M-Pesa code on their booking page.
+      You confirm each code in <a href="<?= base_url('admin/payments') ?>">Payments</a> before the booking counts it as paid.
+      Without Kopo Kopo keys this is the only way to pay on the website.</span>
+  </div>
+  <form action="<?= base_url('admin/settings/save') ?>" method="post">
+    <?= csrf_field() ?>
+    <input type="hidden" name="group" value="mpesa">
+    <div class="form-row">
+      <div class="form-group">
+        <label for="mpesa-manual-enabled">Manual M-Pesa on the website</label>
+        <select id="mpesa-manual-enabled" name="settings[manual_enabled]">
+          <option value="1" <?= setting('mpesa','manual_enabled','1') === '1' ? 'selected' : '' ?>>Enabled</option>
+          <option value="0" <?= setting('mpesa','manual_enabled','1') === '0' ? 'selected' : '' ?>>Disabled</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="mpesa-manual-type">Customers pay to</label>
+        <select id="mpesa-manual-type" name="settings[manual_type]">
+          <option value="till" <?= $manualType === 'till' ? 'selected' : '' ?>>Till number (Buy Goods)</option>
+          <option value="paybill" <?= $manualType === 'paybill' ? 'selected' : '' ?>>Paybill</option>
+          <option value="phone" <?= $manualType === 'phone' ? 'selected' : '' ?>>Phone number (Send Money)</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label for="mpesa-manual-number">Till / Paybill / phone number</label>
+        <input type="text" id="mpesa-manual-number" name="settings[manual_recipient_phone]" inputmode="numeric" value="<?= e($manualNumber === '254700000000' ? '' : $manualNumber) ?>" placeholder="e.g. 5123456 or 0712345678">
+      </div>
+      <div class="form-group">
+        <label for="mpesa-manual-account">Paybill account number (Paybill only)</label>
+        <input type="text" id="mpesa-manual-account" name="settings[manual_account]" maxlength="20" value="<?= e(setting('mpesa','manual_account','')) ?>" placeholder="Leave empty to use the booking reference">
+      </div>
+    </div>
+    <div class="form-group">
+      <label for="mpesa-manual-name">Name customers see on the M-Pesa confirmation</label>
+      <input type="text" id="mpesa-manual-name" name="settings[manual_recipient_name]" maxlength="80" value="<?= e(setting('mpesa','manual_recipient_name','Big Kahuna Car Hire')) ?>">
+      <small style="color:var(--color-text-faint);">Must match what M-Pesa shows before they enter their PIN, so they know they are paying the right business.</small>
+    </div>
+    <button type="submit" class="btn btn-primary"><i class="fa-solid fa-floppy-disk"></i> Save Manual M-Pesa</button>
+  </form>
 </div>
 
 <div data-settings-tab="integrations" class="card payment-settings-card"><div class="card-header"><h2>Reviews Settings</h2></div><p style="color:var(--color-text-faint);font-size:.85rem;margin-bottom:16px;">Connect Google Business Profile and Tripadvisor so recent reviews can appear on the website. API secrets remain in .env.</p><form action="<?=base_url('admin/settings/save')?>" method="post"><?=csrf_field()?><input type="hidden" name="group" value="reviews"><div class="form-row"><div class="form-group"><label>Reviews on Website</label><select name="settings[enabled]"><option value="1" <?=setting('reviews','enabled','1')==='1'?'selected':''?>>Enabled</option><option value="0" <?=setting('reviews','enabled','1')==='0'?'selected':''?>>Disabled</option></select></div><div class="form-group"><label>Homepage Review Count</label><input type="number" min="1" max="12" name="settings[home_limit]" value="<?=e(setting('reviews','home_limit','6'))?>"></div><div class="form-group"><label>Google Reviews</label><select name="settings[google_enabled]"><option value="1" <?=setting('reviews','google_enabled','1')==='1'?'selected':''?>>Enabled</option><option value="0" <?=setting('reviews','google_enabled','1')==='0'?'selected':''?>>Disabled</option></select></div><div class="form-group"><label>Tripadvisor Reviews</label><select name="settings[tripadvisor_enabled]"><option value="1" <?=setting('reviews','tripadvisor_enabled','1')==='1'?'selected':''?>>Enabled</option><option value="0" <?=setting('reviews','tripadvisor_enabled','1')==='0'?'selected':''?>>Disabled</option></select></div></div><div class="form-row"><div class="form-group"><label>Google Business Account ID</label><input type="text" name="settings[google_account_id]" value="<?=e(setting('reviews','google_account_id',''))?>" placeholder="accounts/123... or numeric ID"><small>Used for review synchronization; .env remains the fallback.</small></div><div class="form-group"><label>Google Location ID</label><input type="text" name="settings[google_location_id]" value="<?=e(setting('reviews','google_location_id',''))?>" placeholder="123456789"><small>Business Profile location ID; .env remains the fallback.</small></div><div class="form-group"><label>Google Place ID</label><input type="text" name="settings[google_place_id]" value="<?=e(setting('reviews','google_place_id',''))?>" placeholder="ChIJ..."><small>Used for the Google write-a-review link if no custom URL is supplied.</small></div><div class="form-group"><label>Google Review URL</label><input type="url" name="settings[google_review_url]" value="<?=e(setting('reviews','google_review_url',''))?>"></div><div class="form-group"><label>Tripadvisor Location ID</label><input type="text" name="settings[tripadvisor_location_id]" value="<?=e(setting('reviews','tripadvisor_location_id',''))?>" placeholder="12345678"><small>Also set TRIPADVISOR_LOCATION_ID in .env for syncing.</small></div><div class="form-group"><label>Tripadvisor Review URL</label><input type="url" name="settings[tripadvisor_review_url]" value="<?=e(setting('reviews','tripadvisor_review_url',''))?>"></div></div><div class="form-group"><label>Review Request CTA</label><select name="settings[request_enabled]"><option value="1" <?=setting('reviews','request_enabled','1')==='1'?'selected':''?>>Show after completed rental</option><option value="0" <?=setting('reviews','request_enabled','1')==='0'?'selected':''?>>Disabled</option></select><small>Completed customers see direct links to leave a Google or Tripadvisor review.</small></div><div class="form-row"><div class="form-group"><label>Automatic review request</label><select name="settings[review_request_enabled]"><option value="1" <?= setting('reviews','review_request_enabled','1')==='1'?'selected':'' ?>>Email and SMS after each completed rental</option><option value="0" <?= setting('reviews','review_request_enabled','1')==='0'?'selected':'' ?>>Disabled</option></select><small>Needs a Google Review URL or Place ID above. WhatsApp follows the Notifications settings.</small></div><div class="form-group"><label>Send review request after (hours)</label><input type="number" min="1" max="168" name="settings[review_request_delay_hours]" value="<?=e(setting('reviews','review_request_delay_hours','24'))?>"></div></div><div class="settings-security-note"><i class="fa-solid fa-key"></i><span><strong>Server credentials:</strong> GOOGLE_REVIEW_CLIENT_ID, GOOGLE_REVIEW_CLIENT_SECRET, GOOGLE_REVIEW_REFRESH_TOKEN, GOOGLE_REVIEW_ACCOUNT_ID, GOOGLE_REVIEW_LOCATION_ID, TRIPADVISOR_API_KEY and TRIPADVISOR_LOCATION_ID belong in .env.</span></div><button class="btn btn-primary"><i class="fa-solid fa-floppy-disk"></i> Save Review Settings</button></form></div>

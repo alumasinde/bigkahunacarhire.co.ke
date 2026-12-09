@@ -65,10 +65,13 @@ final class NotificationService
                 . date('d M Y, H:i', strtotime($booking['pickup_date'])) . ' to '
                 . date('d M Y, H:i', strtotime($booking['return_date'])) . ', is '
                 . '<strong>' . money($booking['total_price']) . '</strong>.<br><br>'
-                . 'Open your booking link to pay the deposit and secure the vehicle, or reply to us with any questions.'
+                . (!empty($booking['public_url'])
+                    ? '<a href="' . e($booking['public_url']) . '" style="display:inline-block;padding:12px 20px;background:#E3B33C;color:#111516;border-radius:8px;font-weight:700;text-decoration:none;">View quote &amp; pay deposit</a><br><br>Keep this link private. Questions? Just reply to this email.'
+                    : 'Open your booking link to pay the deposit and secure the vehicle, or reply to us with any questions.')
         );
         $sms = "Big Kahuna Car Hire: Your quote for {$booking['car_name']} (ref {$booking['booking_ref']}) is "
-            . money($booking['total_price']) . ". Open your booking link to pay the deposit.";
+            . money($booking['total_price']) . '. '
+            . (!empty($booking['public_url']) ? 'Pay the deposit here: ' . $booking['public_url'] : 'Open your booking link to pay the deposit.');
 
         $this->sendBoth($booking['email'] ?? null, $booking['phone'] ?? null, $subject, $html, $sms, (int)$booking['id'], 'quote_ready');
 
@@ -360,6 +363,32 @@ final class NotificationService
                 . "🔎 Open booking: {$adminUrl}",
             'admin_payment_received',
             [$booking['booking_ref'], money($payment['amount']), $methodLabel, $refValue]
+        );
+    }
+
+    /** A customer submitted a manual M-Pesa code: staff must check it. */
+    public function notifyAdminManualPaymentSubmitted(array $booking, float $amount, string $code, string $phone): void
+    {
+        $adminEmail = setting('notifications', 'admin_notification_email');
+        $adminPhone = setting('notifications', 'admin_notification_phone');
+        $verifyUrl = base_url('admin/payments');
+        $name = trim(($booking['first_name'] ?? '') . ' ' . ($booking['last_name'] ?? ''));
+
+        $subject = "Verify M-Pesa payment — {$booking['booking_ref']}";
+        $html = $this->wrapEmail(
+            'M-Pesa code to verify',
+            e($name) . ' says they paid <strong>' . money($amount) . '</strong> for booking <strong>'
+                . e($booking['booking_ref']) . '</strong>. M-Pesa code: <strong>' . e($code) . '</strong> (from ' . e($phone) . ').'
+                . '<br><br>Check your M-Pesa statement, then confirm or reject it here: <a href="' . e($verifyUrl) . '">' . e($verifyUrl) . '</a>'
+        );
+        $sms = "Verify M-Pesa {$code}: " . money($amount) . " for {$booking['booking_ref']} ({$name}). {$verifyUrl}";
+
+        $this->sendBoth($adminEmail, $adminPhone, $subject, $html, $sms, (int)$booking['id'], 'admin_manual_payment_submitted');
+        $this->notifyAdminWhatsApp(
+            "🧾 *M-PESA CODE TO VERIFY* — {$booking['booking_ref']}\n\n"
+                . 'Amount: ' . money($amount) . "\nCode: {$code}\nFrom: {$phone}\nCustomer: {$name}\n\n"
+                . "✅ Verify: {$verifyUrl}",
+            'admin_manual_payment_submitted'
         );
     }
 

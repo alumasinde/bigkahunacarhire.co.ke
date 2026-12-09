@@ -305,6 +305,8 @@ final class BookingController
             'publicToken'=>$token,
             'mpesaEnabled'=>PaymentController::promptAvailable(),
             'depositPct'=>$depositPct,'depositTarget'=>$depositTarget,'nextPayment'=>$nextPayment,'nextPaymentPurpose'=>$nextPaymentPurpose,
+            'manualPending'=>(bool)(PaymentService::make()->latestPendingManualForBooking((int)$booking['id'])['mpesa_receipt_number'] ?? false),
+            'trackerUrl'=>base_url('booking/'.rawurlencode($booking['booking_ref']).'/'.rawurlencode($token)),
         ]);
     }
 

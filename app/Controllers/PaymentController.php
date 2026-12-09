@@ -17,6 +17,38 @@ final class PaymentController
         return KopoKopoService::enabled() || (new self())->stkAvailable();
     }
 
+    /**
+     * Manual M-Pesa (customer pays the Till / Paybill / phone number, then
+     * submits the transaction code for staff to verify). Works without any
+     * Daraja or Kopo Kopo API keys.
+     */
+    public static function manualAvailable(): bool
+    {
+        $number = preg_replace('/\D+/', '', (string)setting('mpesa', 'manual_recipient_phone', ''));
+        return setting('mpesa', 'manual_enabled', '1') === '1'
+            && $number !== ''
+            && $number !== '254700000000'; // seed placeholder, never a real number
+    }
+
+    /** @return array{type:string,number:string,number_display:string,account:string,name:string} */
+    public static function manualDetails(): array
+    {
+        $type = (string)setting('mpesa', 'manual_type', 'phone');
+        if (!in_array($type, ['till', 'paybill', 'phone'], true)) $type = 'phone';
+        $number = preg_replace('/\D+/', '', (string)setting('mpesa', 'manual_recipient_phone', ''));
+        $display = $number;
+        if ($type === 'phone' && preg_match('/^254(\d{3})(\d{3})(\d{3})$/', $number, $m)) {
+            $display = '0' . $m[1] . ' ' . $m[2] . ' ' . $m[3];
+        }
+        return [
+            'type' => $type,
+            'number' => $number,
+            'number_display' => $display,
+            'account' => trim((string)setting('mpesa', 'manual_account', '')),
+            'name' => trim((string)setting('mpesa', 'manual_recipient_name', '')) ?: (string)setting('general', 'site_name', 'Big Kahuna Car Hire'),
+        ];
+    }
+
     private function stkAvailable(): bool
     {
         return setting('mpesa', 'enabled', '1') === '1'
@@ -266,7 +298,7 @@ final class PaymentController
             json_response(['success' => false, 'message' => 'Session expired, please refresh the page.'], 419);
         }
 
-        if (setting('mpesa', 'manual_enabled', '1') !== '1') {
+        if (!self::manualAvailable()) {
             json_response(['success' => false, 'message' => 'Manual M-Pesa payment is currently unavailable.'], 503);
         }
 
@@ -302,7 +334,7 @@ final class PaymentController
         if ($due['amount'] <= 0.009) {
             json_response(['success' => false, 'message' => 'This booking is fully paid. No further payment is required.'], 409);
         }
-        $amount = max(1, (int)round($due['amount']));
+        $amount = max(1, (int)ceil($due['amount'] - 0.009)); // same rounding as the amount shown to the customer
 
         $paymentService = PaymentService::make();
         $payment = $paymentService->latestPendingManualForBooking($bookingId);
@@ -319,6 +351,12 @@ final class PaymentController
 
         if (!$paymentService->submitManualReceipt($paymentId, $receipt)) {
             json_response(['success' => false, 'message' => 'Could not submit the transaction code. It may already be under review.'], 409);
+        }
+
+        try {
+            (new NotificationService())->notifyAdminManualPaymentSubmitted($booking, $amount, $receipt, $normalized);
+        } catch (Throwable $e) {
+            error_log('[MANUAL PAYMENT ALERT] ' . $e->getMessage());
         }
 
         json_response([

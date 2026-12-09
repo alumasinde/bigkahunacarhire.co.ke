@@ -464,7 +464,8 @@ final class BookingService
     {
         $hash = hash('sha256', $token);
         $stmt = $this->db->prepare(
-            "SELECT b.*, CONCAT(b.first_name, ' ', b.last_name) AS full_name, c.name AS car_name
+            "SELECT b.*, CONCAT(b.first_name, ' ', b.last_name) AS full_name, c.name AS car_name,
+                    c.image_path AS car_image, c.slug AS car_slug, c.seats AS car_seats, c.transmission AS car_transmission
              FROM bookings b JOIN cars c ON c.id=b.car_id
              WHERE b.booking_ref=:ref AND (b.public_token_hash=:hash OR b.followup_token_hash=:hash2) LIMIT 1"
         );
