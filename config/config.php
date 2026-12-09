@@ -173,7 +173,7 @@ function ensure_session(): void
 
 if (php_sapi_name() !== 'cli') {
     $requestPath = (string) parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
-    $statefulPath = preg_match('#^/(admin|account|book|booking|contact|payments|mpesa|api|reviews)(/|$)#', $requestPath) === 1;
+    $statefulPath = preg_match('#^/(admin|account|book|booking|contact|payments|mpesa|api|reviews|track)(/|$)#', $requestPath) === 1;
 
     if ($statefulPath
         || ($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET'

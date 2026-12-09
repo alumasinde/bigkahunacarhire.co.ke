@@ -42,3 +42,30 @@
 .payment-manual-toggle > summary { cursor: pointer; font-weight: 600; font-size: .9rem; }
 .payment-manual-toggle[open] > summary { margin-bottom: 12px; }
 @media (max-width: 520px) { .payment-manual-fields { grid-template-columns: 1fr; } }
+
+/* Booking form: date + time pickers, rental length, same return place */
+.bk-datetime { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 8px; }
+.bk-datetime input, .bk-datetime select { width: 100%; min-height: 48px; font-size: 16px; }
+.bk-duration { margin: 4px 0 0; padding: 10px 12px; border-radius: 10px; background: #F3F8F5; color: #14532D; font-size: .88rem; font-weight: 600; }
+.bk-duration.is-warning { background: #FFF8E8; color: #6B4E0B; font-weight: 500; }
+.bk-duration[hidden] { display: none; }
+.bk-same-place { display: flex; align-items: center; gap: 8px; margin: 2px 0 10px; font-size: .9rem; font-weight: 500; text-transform: none; letter-spacing: normal; cursor: pointer; }
+.bk-same-place input { width: 18px; height: 18px; margin: 0; accent-color: #111516; }
+@media (max-width: 420px) { .bk-datetime { grid-template-columns: 1fr 1fr; } }
+#dropoff-group[hidden] { display: none !important; }
+
+/* Track booking page */
+body:not(.admin-body) section.track-page { padding: 56px 0 72px; background: var(--bk-cream, #f7f6f2); }
+.track-card { max-width: 460px; margin: 0 auto; padding: 28px; background: #fff; border: 1px solid var(--bk-line, #e2e1dc); border-radius: 16px; box-shadow: 0 12px 35px rgba(16,20,22,.06); }
+.track-card .section-eyebrow { margin: 0 0 6px; }
+.track-card h1 { font-size: 1.7rem; margin: 0 0 6px; letter-spacing: -.02em; }
+.track-lead { color: #4f5557; margin: 0 0 20px; font-size: .95rem; }
+.track-form { display: grid; gap: 14px; }
+.track-form .form-group { margin: 0; }
+.track-form input { width: 100%; min-height: 48px; font-size: 16px; }
+.track-form small { display: block; margin-top: 4px; color: #6b7072; font-size: .8rem; }
+.track-help { margin-top: 18px; padding-top: 16px; border-top: 1px solid #efede7; font-size: .88rem; color: #4f5557; }
+.track-help p { margin: 0 0 6px; }
+.track-help a { font-weight: 600; color: #111516; }
+.track-login { color: #8a8f90; font-size: .82rem; }
+@media (max-width: 520px) { body:not(.admin-body) section.track-page { padding: 28px 0 48px; } .track-card { padding: 20px; } }

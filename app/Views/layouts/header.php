@@ -193,7 +193,11 @@ echo json_encode($businessSchema, JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE)
         <li><a href="<?= base_url('fleet') ?>" class="<?= str_starts_with(current_path(), 'fleet') ? 'active' : '' ?>"><?= e($w('nav_fleet_label', 'Fleet')) ?></a></li>
         <li><a href="<?= base_url('about') ?>" class="<?= current_path() === 'about' ? 'active' : '' ?>"><?= e($w('nav_about_label', 'About')) ?></a></li>
         <li><a href="<?= base_url('contact') ?>" class="<?= current_path() === 'contact' ? 'active' : '' ?>"><?= e($w('nav_contact_label', 'Contact')) ?></a></li>
-        <li><a href="<?= base_url(CustomerAuth::check() ? 'account/dashboard' : 'account/login') ?>" class="<?= str_starts_with(current_path(), 'account') ? 'active' : '' ?>"><i class="fa-solid fa-user"></i> <?= e(CustomerAuth::check() ? $w('nav_bookings_label', 'My Bookings') : $w('nav_account_label', 'My Account')) ?></a></li>
+        <?php if (CustomerAuth::check()): ?>
+        <li><a href="<?= base_url('account/dashboard') ?>" class="<?= str_starts_with(current_path(), 'account') ? 'active' : '' ?>"><i class="fa-solid fa-user"></i> <?= e($w('nav_bookings_label', 'My Bookings')) ?></a></li>
+        <?php else: ?>
+        <li><a href="<?= base_url('track') ?>" class="<?= current_path() === 'track' ? 'active' : '' ?>"><?= e($w('nav_track_label', 'Track Booking')) ?></a></li>
+        <?php endif; ?>
         <li><a href="<?= base_url('book') ?>" class="btn btn-primary btn-sm"><i class="fa-solid fa-calendar-check"></i> <?= e($w('nav_book_now_label', 'Book Now')) ?></a></li>
       </ul>
     </nav>

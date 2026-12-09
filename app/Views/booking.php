@@ -67,6 +67,67 @@ if ($errors) {
             </div>
 
             <div class="booking-v2-fieldset">
+              <div class="booking-v2-label-row"><label><?= e($w('booking_when_where_label')) ?></label><span><?= e($w('booking_when_where_hint')) ?></span></div>
+              <div class="form-row">
+                <div class="form-group"><label for="pickup_location">Pickup location</label><input type="text" id="pickup_location" name="pickup_location" placeholder="e.g. JKIA, Nairobi" value="<?= e($old['pickup_location'] ?? '') ?>" autocomplete="street-address" required></div>
+                <?php $samePlace = empty($old['dropoff_location']) || ($old['dropoff_location'] ?? '') === ($old['pickup_location'] ?? ''); ?>
+                <div class="form-group" id="dropoff-group"<?= $samePlace ? ' hidden' : '' ?>><label for="dropoff_location">Return location</label><input type="text" id="dropoff_location" name="dropoff_location" placeholder="e.g. Westlands, Nairobi" value="<?= e($old['dropoff_location'] ?? '') ?>" autocomplete="street-address" required></div>
+              </div>
+              <?php if (!empty($locationShortcuts)): ?>
+                <div class="location-shortcuts" aria-label="<?= e($w('booking_popular_locations_label')) ?>">
+                  <?php foreach ($locationShortcuts as $location): ?>
+                    <button type="button" data-location-value="<?= e($location) ?>"><?= e($location) ?></button>
+                  <?php endforeach; ?>
+                </div>
+              <?php endif; ?>
+              <label class="bk-same-place"><input type="checkbox" id="same_place" <?= $samePlace ? 'checked' : '' ?>> Return the car to the same place</label>
+              <?php
+                // Date + time pickers. The combined value goes into the hidden
+                // pickup_date / return_date fields the server and script use.
+                $splitDt = static function (?string $v): array {
+                    $v = (string) $v;
+                    return preg_match('/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/', $v, $m) ? [$m[1], $m[2]] : ['', ''];
+                };
+                [$pickDay, $pickTime] = $splitDt($old['pickup_date'] ?? null);
+                [$retDay, $retTime] = $splitDt($old['return_date'] ?? null);
+                $timeSlots = [];
+                for ($mins = 6 * 60; $mins <= 22 * 60; $mins += 30) $timeSlots[] = sprintf('%02d:%02d', intdiv($mins, 60), $mins % 60);
+                $timeOptions = static function (string $selected, string $default) use ($timeSlots): string {
+                    $selected = $selected !== '' ? $selected : $default;
+                    $slots = in_array($selected, $timeSlots, true) ? $timeSlots : array_merge([$selected], $timeSlots);
+                    $html = '';
+                    foreach ($slots as $t) {
+                        $label = date('g:i A', strtotime('2000-01-01 ' . $t));
+                        $html .= '<option value="' . $t . '"' . ($t === $selected ? ' selected' : '') . '>' . $label . '</option>';
+                    }
+                    return $html;
+                };
+              ?>
+              <div class="form-row booking-v2-dates">
+                <div class="form-group">
+                  <label for="pickup_day">Pickup date &amp; time</label>
+                  <div class="bk-datetime">
+                    <input type="date" id="pickup_day" value="<?= e($pickDay) ?>" min="<?= date('Y-m-d') ?>" required>
+                    <select id="pickup_time" aria-label="Pickup time"><?= $timeOptions($pickTime, '09:00') ?></select>
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label for="return_day">Return date &amp; time</label>
+                  <div class="bk-datetime">
+                    <input type="date" id="return_day" value="<?= e($retDay) ?>" min="<?= e($pickDay ?: date('Y-m-d')) ?>" required>
+                    <select id="return_time" aria-label="Return time"><?= $timeOptions($retTime, $pickTime ?: '09:00') ?></select>
+                  </div>
+                </div>
+              </div>
+              <input type="hidden" id="pickup_date" name="pickup_date" value="<?= e($old['pickup_date'] ?? '') ?>">
+              <input type="hidden" id="return_date" name="return_date" value="<?= e($old['return_date'] ?? '') ?>">
+              <p class="bk-duration" id="bk-duration" aria-live="polite" hidden></p>
+              <?php if (!empty($errors['pickup_location'])): ?><span class="field-error"><?= e($errors['pickup_location']) ?></span><?php endif; ?>
+              <?php if (!empty($errors['dropoff_location'])): ?><span class="field-error"><?= e($errors['dropoff_location']) ?></span><?php endif; ?>
+              <?php if (!empty($errors['dates'])): ?><span class="field-error"><?= e($errors['dates']) ?></span><?php endif; ?>
+            </div>
+
+            <div class="booking-v2-fieldset">
               <div class="booking-v2-label-row"><label><?= e($w('booking_choose_car_label')) ?></label><span><?= e($w('booking_availability_hint')) ?></span></div>
               <div class="booking-availability-message" id="booking-availability-message" role="status" aria-live="polite" hidden></div>
               <div class="booking-car-grid" id="booking-car-grid">
@@ -94,28 +155,6 @@ if ($errors) {
                 <i class="fa-solid fa-tag" aria-hidden="true"></i>
                 <div><strong id="estimate-headline"></strong><span id="estimate-detail"></span></div>
               </div>
-            </div>
-
-            <div class="booking-v2-fieldset">
-              <div class="booking-v2-label-row"><label><?= e($w('booking_when_where_label')) ?></label><span><?= e($w('booking_when_where_hint')) ?></span></div>
-              <div class="form-row">
-                <div class="form-group"><label for="pickup_location">Pickup location</label><input type="text" id="pickup_location" name="pickup_location" placeholder="e.g. JKIA, Nairobi" value="<?= e($old['pickup_location'] ?? '') ?>" autocomplete="street-address" required></div>
-                <div class="form-group"><label for="dropoff_location">Return location</label><input type="text" id="dropoff_location" name="dropoff_location" placeholder="e.g. Westlands, Nairobi" value="<?= e($old['dropoff_location'] ?? '') ?>" autocomplete="street-address" required></div>
-              </div>
-              <?php if (!empty($locationShortcuts)): ?>
-                <div class="location-shortcuts" aria-label="<?= e($w('booking_popular_locations_label')) ?>">
-                  <?php foreach ($locationShortcuts as $location): ?>
-                    <button type="button" data-location-value="<?= e($location) ?>"><?= e($location) ?></button>
-                  <?php endforeach; ?>
-                </div>
-              <?php endif; ?>
-              <div class="form-row booking-v2-dates">
-                <div class="form-group"><label for="pickup_date">Pickup</label><input type="datetime-local" id="pickup_date" name="pickup_date" value="<?= e($old['pickup_date'] ?? '') ?>" required></div>
-                <div class="form-group"><label for="return_date">Return</label><input type="datetime-local" id="return_date" name="return_date" value="<?= e($old['return_date'] ?? '') ?>" required></div>
-              </div>
-              <?php if (!empty($errors['pickup_location'])): ?><span class="field-error"><?= e($errors['pickup_location']) ?></span><?php endif; ?>
-              <?php if (!empty($errors['dropoff_location'])): ?><span class="field-error"><?= e($errors['dropoff_location']) ?></span><?php endif; ?>
-              <?php if (!empty($errors['dates'])): ?><span class="field-error"><?= e($errors['dates']) ?></span><?php endif; ?>
             </div>
 
             <div class="booking-v2-fieldset">
@@ -468,7 +507,10 @@ if ($errors) {
     }
     if(current===1){
       var p=parseDateValue(el('pickup_date').value),r=parseDateValue(el('return_date').value);
-      if(!p||!r||r<=p){showStepError('Return time must be after pickup time.',el('return_date'));return false;}
+      if(!p){showStepError('Choose your pickup date.',el('pickup_day'));return false;}
+      if(p<new Date()){showStepError('That pickup time has already passed. Please choose a later time.',el('pickup_time'));return false;}
+      if(!r){showStepError('Choose your return date.',el('return_day'));return false;}
+      if(r<=p){showStepError('The return must be after the pickup.',el('return_day'));return false;}
     }
     return true;
   }
@@ -535,8 +577,51 @@ if ($errors) {
     el('promo_code').addEventListener('input',function(){if(appliedPromo&&el('promo_code').value.trim().toUpperCase()!==appliedPromo.code){appliedPromo=null;setPromoMessage('','');updateSummary();updateReview();}});
     ['pickup_date','return_date'].forEach(function(id){var f=el(id);if(f)f.addEventListener('change',function(){if(appliedPromo)applyPromo(true);});});
   }
-  var now=new Date(),local=new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,16);
-  el('pickup_date').min=local;el('return_date').min=el('pickup_date').value||local;
+  // ---- Date + time pickers -> hidden pickup_date / return_date ----
+  var returnTimeTouched=!!el('return_day').value;
+  function composeDT(which){
+    var d=el(which+'_day').value,t=el(which+'_time').value,h=el(which+'_date');
+    var v=d&&t?d+'T'+t:'';
+    if(h.value!==v){h.value=v;h.dispatchEvent(new Event('change',{bubbles:true}));}
+  }
+  function fmtTime(t){var p=t.split(':');var d=new Date(2000,0,1,+p[0],+p[1]);return d.toLocaleTimeString('en-KE',{hour:'numeric',minute:'2-digit'});}
+  function updateDuration(){
+    var box=el('bk-duration');if(!box)return;
+    var a=parseDateValue(el('pickup_date').value),b=parseDateValue(el('return_date').value);
+    if(!a||!b){box.hidden=true;return;}
+    if(b<=a){box.hidden=false;box.className='bk-duration is-warning';box.textContent='The return must be after the pickup.';return;}
+    var hours=(b-a)/3600000,full=Math.floor(hours/24),extra=hours-full*24,charged=Math.max(1,Math.ceil(hours/24));
+    var text=charged+' day'+(charged===1?'':'s');
+    box.className='bk-duration';
+    if(full>=1&&extra>0){
+      box.className='bk-duration is-warning';
+      var pt=el('pickup_time');var ptLabel=pt.options[pt.selectedIndex]?pt.options[pt.selectedIndex].text:fmtTime(pt.value);
+      text+=' (each day is 24 hours). Returning by '+ptLabel+' would make it '+full+' day'+(full===1?'':'s')+'.';
+    }
+    box.textContent=text;box.hidden=false;
+  }
+  el('pickup_day').addEventListener('change',function(){
+    el('return_day').min=el('pickup_day').value;
+    if(el('return_day').value&&el('return_day').value<el('pickup_day').value)el('return_day').value='';
+    composeDT('pickup');composeDT('return');updateDuration();
+  });
+  el('pickup_time').addEventListener('change',function(){
+    if(!returnTimeTouched)el('return_time').value=el('pickup_time').value;
+    composeDT('pickup');composeDT('return');updateDuration();
+  });
+  el('return_day').addEventListener('change',function(){composeDT('return');updateDuration();});
+  el('return_time').addEventListener('change',function(){returnTimeTouched=true;composeDT('return');updateDuration();});
+  composeDT('pickup');composeDT('return');updateDuration();
+
+  // ---- Return to the same place ----
+  function syncPlace(){
+    var same=el('same_place').checked;
+    el('dropoff-group').hidden=same;
+    if(same){el('dropoff_location').value=el('pickup_location').value;el('dropoff_location').dispatchEvent(new Event('input',{bubbles:true}));}
+  }
+  el('same_place').addEventListener('change',function(){syncPlace();if(!el('same_place').checked)el('dropoff_location').focus();});
+  el('pickup_location').addEventListener('input',function(){if(el('same_place').checked)syncPlace();});
+  syncPlace();
   form.addEventListener('submit',function(e){
     if(submitting){e.preventDefault();return;}
     e.preventDefault();
