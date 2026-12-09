@@ -3,11 +3,17 @@
 <?php
 $goLiveIssues=[];
 if(APP_ENV==='production' && setting('mpesa','stk_enabled','0')==='1' && MPESA_ENV!=='production') $goLiveIssues[]='M-Pesa is still in <strong>sandbox</strong> mode while the site is live in production.';
-if(APP_ENV==='production' && !KopoKopoService::configured()) $goLiveIssues[]='M-Pesa payments are not set up: add the <strong>KOPOKOPO_*</strong> keys to .env (see Settings → Payments).';
-elseif(APP_ENV==='production' && KopoKopoService::isSandbox()) $goLiveIssues[]='Kopo Kopo is still on the <strong>sandbox</strong> while the site is live. Set KOPOKOPO_ENV=production, KOPOKOPO_BASE_URL and your live keys before accepting real payments.';
+// Customers can pay with the automatic M-Pesa prompt (Kopo Kopo) or with
+// Manual M-Pesa (Till/Paybill + code verified by staff). Either one is enough.
+$k2Ready = KopoKopoService::configured();
+if(APP_ENV==='production' && !$k2Ready && !PaymentController::manualAvailable()) $goLiveIssues[]='Customers cannot pay on the website yet: set up <strong>Manual M-Pesa</strong> (your Till/Paybill number) in <a href="'.e(base_url('admin/settings#payments')).'">Settings → Payments</a>, or add the KOPOKOPO_* keys to .env for automatic M-Pesa prompts.';
+elseif(APP_ENV==='production' && $k2Ready && KopoKopoService::isSandbox()) $goLiveIssues[]='Kopo Kopo is still on the <strong>sandbox</strong> while the site is live. Set KOPOKOPO_ENV=production, KOPOKOPO_BASE_URL and your live keys before accepting real payments.';
 if(str_contains(setting('general','phone_primary'),'000 000')) $goLiveIssues[]='The primary phone number is still a placeholder — update it under Settings → General.';
 if(analytics_config()===null) $goLiveIssues[]='Google Analytics is not enabled yet (Settings → Google Analytics).';
-if(empty(setting('seo','google_site_verification'))) $goLiveIssues[]='Google Search Console verification is not configured yet.';
+// Search Console can be verified by the meta-tag code (Settings → SEO) or
+// outside the site (domain/DNS, HTML file). The owner confirms the latter.
+if(empty(setting('seo','google_site_verification')) && setting('seo','search_console_verified','0')!=='1') $goLiveIssues[]='Google Search Console is not verified yet. Paste the HTML-tag code in <a href="'.e(base_url('admin/settings#website')).'">Settings → SEO</a>, or if you verified by domain (DNS): '
+    .'<form action="'.e(base_url('admin/checklist/search-console')).'" method="post" style="display:inline;">'.csrf_field().'<button type="submit" class="btn btn-outline btn-sm" style="margin-left:4px;">It is verified</button></form>';
 ?>
 <?php if($goLiveIssues): ?>
 <div class="alert alert-error ops-alert"><strong><i class="fa-solid fa-triangle-exclamation"></i> Go-live checklist</strong><ul><?php foreach($goLiveIssues as $issue): ?><li><?= $issue ?></li><?php endforeach; ?></ul></div>

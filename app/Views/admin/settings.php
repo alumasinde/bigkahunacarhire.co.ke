@@ -142,7 +142,7 @@ $pxId = setting('meta_pixel', 'pixel_id');
     <?= csrf_field() ?>
     <input type="hidden" name="group" value="seo">
     <div class="form-row">
-      <?php foreach ($seoItems as $item): if ($item['setting_key'] === 'google_analytics_id') continue; // moved to the Google Analytics card ?>
+      <?php foreach ($seoItems as $item): if (in_array($item['setting_key'], ['google_analytics_id', 'search_console_verified'], true)) continue; // moved to the Google Analytics card ?>
         <div class="form-group">
           <label for="seo-<?= e($item['setting_key']) ?>"><?= e(label_from_key($item['setting_key'])) ?></label>
           <?php if (str_contains($item['setting_key'], 'description')): ?>

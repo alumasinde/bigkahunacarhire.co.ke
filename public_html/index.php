@@ -76,6 +76,7 @@ $routes = [
     'POST /admin/login'              => ['AuthController', 'login'],
     'GET /admin/logout'              => ['AuthController', 'logout'],
     'GET /admin/dashboard'           => ['AdminController', 'dashboard'],
+    'POST /admin/checklist/search-console' => ['AdminController', 'markSearchConsoleVerified'],
     'GET /admin/cars'                => ['AdminController', 'cars'],
     'GET /admin/cars/new'            => ['AdminController', 'carForm'],
     'GET /admin/cars/{id}/edit'      => ['AdminController', 'carForm'],

@@ -1656,6 +1656,20 @@ final class AdminController
     }
 
     /** Sends one sample admin alert so the WhatsApp setup can be checked without a real booking. */
+    /** Owner confirms Search Console is verified outside the site (DNS / HTML file). */
+    public function markSearchConsoleVerified(): void
+    {
+        Auth::requirePermission('settings.manage');
+        if (!verify_csrf()) {
+            flash('error', 'Session expired.');
+            redirect('admin/dashboard');
+        }
+        SettingsService::make()->saveGroup('seo', ['search_console_verified' => '1']);
+        AuditService::make()->log('seo.search_console_verified', 'Marked Google Search Console as verified (outside the site).', null, 'settings', null);
+        flash('success', 'Noted: Google Search Console is verified.');
+        redirect('admin/dashboard');
+    }
+
     /** Send a test alert to every team email, SMS number and the Telegram group. */
     public function testAlerts(): void
     {
@@ -1794,6 +1808,13 @@ final class AdminController
             if ($values['enabled'] === '1' && !KopoKopoService::configured()) {
                 $warning = 'Saved, but M-Pesa prompts will not work yet: add the KOPOKOPO_* keys to .env.';
             }
+        }
+        if ($group === 'seo' && isset($values['google_site_verification'])) {
+            // Accept the bare code or the whole tag Google shows:
+            // <meta name="google-site-verification" content="CODE" />
+            $gsv = trim((string) $values['google_site_verification']);
+            if (preg_match('/content\s*=\s*["\']([^"\']+)["\']/i', $gsv, $m)) $gsv = $m[1];
+            $values['google_site_verification'] = preg_replace('/[^A-Za-z0-9_\-]/', '', $gsv) ?? '';
         }
         if ($group === 'mpesa') {
             $type = (string)($values['manual_type'] ?? 'phone');
