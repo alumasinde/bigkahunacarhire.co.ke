@@ -9,16 +9,22 @@ $related = $related ?? [];
 $faqs = $faqs ?? [];
 $cars = $cars ?? [];
 $slug = $slug ?? '';
+$hero_car = $hero_car ?? null;
 ?>
 <?php view('layouts/header', ['seo' => $seo]); ?>
-<section class="seo-hero">
-  <div class="container">
+<section class="seo-hero<?= $hero_car ? ' seo-hero--media' : '' ?>">
+  <div class="container seo-hero-grid"><div class="seo-hero-copy">
     <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="<?= base_url('/') ?>">Home</a><span>/</span><span><?= e($name) ?></span></nav>
     <span class="hero-eyebrow"><?= e(strtoupper($type)) ?></span>
     <h1><?= e($h1) ?></h1>
     <p class="lead"><?= e($intro) ?></p>
     <div class="hero-actions"><a href="<?= base_url('fleet') ?>" class="btn btn-primary">View Fleet</a><a href="<?= base_url('book') ?>" class="btn btn-outline">Book a Car</a></div>
-  </div>
+  </div><?php if ($hero_car): ?>
+    <figure class="seo-hero-media">
+      <?= car_image_picture($hero_car['image_path'], $h1 . ' - ' . $hero_car['name'], ['sizes' => '(max-width: 900px) 100vw, 45vw', 'width' => 800, 'height' => 500, 'loading' => 'eager', 'fetchpriority' => 'high']) ?>
+      <figcaption><?= e($hero_car['name']) ?><?= !empty($hero_car['category_name']) ? ' &middot; ' . e($hero_car['category_name']) : '' ?></figcaption>
+    </figure>
+  <?php endif; ?></div>
 </section>
 <div>
 <section><div class="container seo-content-grid"><article>

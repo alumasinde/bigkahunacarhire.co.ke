@@ -121,7 +121,7 @@ if ($errors) {
             <div class="booking-v2-fieldset">
               <div class="booking-v2-label-row"><label>How will you travel?</label><span>Choose one</span></div>
               <div class="driver-choice-grid">
-                <label class="driver-option-card"><input type="radio" name="driver_option" value="self_drive" <?= ($old['driver_option'] ?? 'self_drive') === 'self_drive' ? 'checked' : '' ?>><span><i class="fa-solid fa-steering-wheel"></i><strong><?= e($w('booking_self_drive_title')) ?></strong><small><?= e($w('booking_self_drive_text')) ?></small></span></label>
+                <label class="driver-option-card"><input type="radio" name="driver_option" value="self_drive" <?= ($old['driver_option'] ?? 'self_drive') === 'self_drive' ? 'checked' : '' ?>><span><i class="fa-solid fa-car"></i><strong><?= e($w('booking_self_drive_title')) ?></strong><small><?= e($w('booking_self_drive_text')) ?></small></span></label>
                 <label class="driver-option-card"><input type="radio" name="driver_option" value="with_driver" <?= ($old['driver_option'] ?? '') === 'with_driver' ? 'checked' : '' ?>><span><i class="fa-solid fa-user-tie"></i><strong><?= e($w('booking_chauffeur_title')) ?></strong><small><?= e($w('booking_chauffeur_text')) ?></small></span></label>
               </div>
               <span id="chauffeur-fee-note" class="price-note"></span>
@@ -173,7 +173,7 @@ if ($errors) {
             <?php endif; ?>
             <div class="form-group"><label for="notes">Anything else? <span class="optional-label">Optional</span></label><textarea id="notes" name="notes" placeholder="Flight number, special request, child seat, or anything we should know."><?= e($old['notes'] ?? '') ?></textarea></div>
             <div class="booking-v2-agreement">
-              <div class="agreement-title"><i class="fa-solid fa-shield-check"></i><div><strong>Before you send your request</strong><span>Two confirmations are required. WhatsApp updates are optional.</span></div></div>
+              <div class="agreement-title"><i class="fa-solid fa-shield-halved"></i><div><strong>Before you send your request</strong><span>Two confirmations are required. WhatsApp updates are optional.</span></div></div>
               <label class="agreement-row"><input type="checkbox" name="terms_agree" value="1" required><span>I agree to the <a href="<?= base_url('terms') ?>" target="_blank" rel="noopener">rental Terms &amp; Conditions</a>.</span></label>
               <label class="agreement-row"><input type="checkbox" name="damage_agree" value="1" required><span><?= e(setting('legal', 'damage_disclaimer')) ?></span></label>
               <label class="agreement-row whatsapp-opt-in-row"><input type="checkbox" name="whatsapp_opt_in" value="1" <?= !empty($old['whatsapp_opt_in']) ? 'checked' : '' ?>><span><strong>Send important updates on WhatsApp</strong><small>We'll use your WhatsApp number for booking, payment and rental reminders.</small></span></label>

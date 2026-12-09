@@ -14,16 +14,22 @@ final class FleetController
         ];
         $hasFilters = implode('', $filters) !== '' || !empty(parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_QUERY));
 
+        $fleetCars = $carService->search($filters);
+        $fleetPhoto = null;
+        foreach ($fleetCars as $fleetCar) {
+            if (!empty($fleetCar['image_path'])) { $fleetPhoto = $fleetCar['image_path']; break; }
+        }
+
         view('fleet', [
             'seo' => [
                 'title' => $hasFilters ? 'Available Cars | Big Kahuna Car Hire Kenya' : (seo_for('fleet')['title'] ?? 'Car Hire Fleet in Kenya | Big Kahuna'),
                 'description' => $hasFilters ? 'Browse filtered Big Kahuna car hire options in Kenya. Compare vehicle specifications and advertised daily rates.' : (seo_for('fleet')['description'] ?? 'Browse the Big Kahuna car hire fleet in Kenya.'),
                 'keywords' => '',
-                'og_image' => setting('seo', 'og_image'),
+                'og_image' => $fleetPhoto ?: setting('seo', 'og_image'),
                 'robots' => $hasFilters ? 'noindex, follow' : 'index, follow',
                 'schema_type' => 'CollectionPage',
             ],
-            'cars' => $carService->search($filters),
+            'cars' => $fleetCars,
             'categories' => $carService->allCategories(),
             'filters' => $filters,
             'hasFilters' => $hasFilters,

@@ -42,17 +42,41 @@ final class SeoController
         );
 
         $page['cars'] = CarService::make()->featured(6);
+        $page['hero_car'] = $this->heroCar($page['cars'], (string)$page['page_key']);
 
         $page['seo'] = [
             'title' => $page['title'],
             'description' => $page['meta_description'],
             'keywords' => '',
-            'og_image' => setting('seo', 'og_image'),
+            // A real car photo, so Google and social shares show a car rather
+            // than the generic branded graphic.
+            'og_image' => $page['hero_car']['image_path'] ?? setting('seo', 'og_image'),
             'robots' => ((int)$page['is_indexable'] === 1) ? 'index, follow' : 'noindex, nofollow',
             'schema_type' => $page['page_type'] === 'faq' ? 'FAQPage' : 'WebPage',
         ];
 
         view('seo/landing', $page);
+    }
+
+    /**
+     * Chooses the photo for a landing page: an SUV/4x4 for SUV/4x4/safari
+     * pages, otherwise a stable pick per page so different pages show
+     * different cars in search results.
+     */
+    private function heroCar(array $cars, string $pageKey): ?array
+    {
+        $withImage = array_values(array_filter($cars, static fn(array $c): bool => !empty($c['image_path'])));
+        if ($withImage === []) {
+            return null;
+        }
+        if (preg_match('/4x4|suv|safari/i', $pageKey)) {
+            foreach ($withImage as $car) {
+                if (preg_match('/4x4|suv|safari/i', (string)($car['category_name'] ?? '') . ' ' . (string)($car['name'] ?? ''))) {
+                    return $car;
+                }
+            }
+        }
+        return $withImage[crc32($pageKey) % count($withImage)];
     }
 
     public function faq(): void

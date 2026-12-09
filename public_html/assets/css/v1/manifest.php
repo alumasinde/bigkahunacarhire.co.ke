@@ -6,4 +6,5 @@ return [
     '02-components.css',
     '03-booking.css',
     '04-seo.css',
+    '05-mobile-ux.css',
 ];

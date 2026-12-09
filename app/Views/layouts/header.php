@@ -58,7 +58,10 @@ if ($pxConfig): ?>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title><?= e($seo['title']) ?></title>
 <meta name="description" content="<?= e($seo['description']) ?>">
-<meta name="robots" content="<?= e($seo['robots'] ?? 'index, follow') ?>">
+<?php $robotsMeta = $seo['robots'] ?? 'index, follow';
+// Let Google show large photo thumbnails for indexable pages.
+if (!str_contains($robotsMeta, 'noindex') && !str_contains($robotsMeta, 'max-image-preview')) { $robotsMeta .= ', max-image-preview:large'; } ?>
+<meta name="robots" content="<?= e($robotsMeta) ?>">
 <link rel="canonical" href="<?= e(base_url(current_path())) ?>">
 
 <!-- Open Graph -->
@@ -97,9 +100,10 @@ $ogSize = is_file($ogFile) ? getimagesize($ogFile) : false;
 <link rel="apple-touch-icon" href="<?= asset('images/favicon-192.png') ?>">
 <link rel="manifest" href="<?= base_url('site.webmanifest') ?>">
 
-<!-- Font Awesome -->
-<link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous" referrerpolicy="no-referrer">
+<!-- Font Awesome: self-hosted subset of the icons the site uses (~15 KB
+     instead of ~370 KB from the CDN). Rebuild it if you add a new icon name. -->
+<link rel="preload" href="<?= base_url('assets/vendor/fontawesome/webfonts/fa-solid-900.woff2') ?>" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="<?= asset('vendor/fontawesome/icons.min.css') ?>">
 
 <?= style_links() ?>
 

@@ -1,0 +1,83 @@
+/* ==========================================================================
+   Mobile UX pass (Dec 2026)
+   - Hero headline sized so the "Book Your Car" button shows on the first
+     screen of a phone.
+   - Search/filter forms use two columns so the car list starts sooner
+     (the fleet filter used to fill the whole first screen).
+   - Category tiles two per row instead of four full-width cards.
+   - Compact cookie banner that no longer covers the main call to action.
+   - Floating WhatsApp button.
+   Loaded last in the v1 manifest so it overrides earlier responsive rules.
+   ========================================================================== */
+
+/* Floating WhatsApp button (markup in layouts/footer.php) */
+body:not(.admin-body) .bk-wa-float {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 1100;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 0 20px 0 16px;
+  border-radius: 999px;
+  background: #25D366;
+  color: #fff;
+  font-weight: 700;
+  font-size: .95rem;
+  text-decoration: none;
+  box-shadow: 0 12px 30px rgba(0,0,0,.22);
+  transition: transform .2s ease, box-shadow .2s ease;
+}
+body:not(.admin-body) .bk-wa-float i { font-size: 1.6rem; }
+body:not(.admin-body) .bk-wa-float:hover,
+body:not(.admin-body) .bk-wa-float:focus-visible { transform: translateY(-2px); box-shadow: 0 16px 36px rgba(0,0,0,.28); color: #fff; }
+
+@media (max-width: 640px) {
+  /* Hero: smaller headline, less padding, CTA above the fold */
+  body:not(.admin-body) .bk-hero { padding: 36px 0 56px; }
+  body:not(.admin-body) .bk-hero h1 {
+    font-size: clamp(2.3rem, 10.5vw, 3.1rem);
+    line-height: 1;
+    letter-spacing: -.04em;
+    margin-bottom: 16px;
+  }
+  body:not(.admin-body) .bk-hero-lead { font-size: .98rem; line-height: 1.6; }
+
+  /* Two-column search and fleet filter */
+  body:not(.admin-body) .bk-search-form,
+  body:not(.admin-body) .bk-fleet-filter {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px 12px;
+  }
+  body:not(.admin-body) .bk-search-form > :not(.form-group),
+  body:not(.admin-body) .bk-fleet-filter > :not(.form-group) { grid-column: 1 / -1; }
+  body:not(.admin-body) .bk-search-form label,
+  body:not(.admin-body) .bk-fleet-filter label { font-size: .68rem; margin-bottom: 4px; }
+  body:not(.admin-body) .bk-search-form select,
+  body:not(.admin-body) .bk-fleet-filter select { font-size: 14px; padding-left: 10px; padding-right: 24px; min-height: 46px; text-overflow: ellipsis; }
+  body:not(.admin-body) .bk-fleet-filter { padding: 16px; }
+
+  /* Category tiles: two per row, compact */
+  body:not(.admin-body) .bk-category-grid { grid-template-columns: 1fr 1fr; gap: 12px; }
+  body:not(.admin-body) .bk-category-card { min-height: 0; padding: 18px 16px; }
+  body:not(.admin-body) .bk-category-icon { margin-bottom: 12px; }
+  body:not(.admin-body) .bk-category-card h3 { font-size: 1rem; }
+  body:not(.admin-body) .bk-category-card p { font-size: .78rem; line-height: 1.5; }
+
+  /* Compact cookie banner */
+  body:not(.admin-body) .consent-bar { gap: 10px; padding: 12px 14px; font-size: .74rem; line-height: 1.4; }
+  body:not(.admin-body) .consent-actions .btn { min-height: 42px; }
+
+  /* WhatsApp button: icon only on phones */
+  body:not(.admin-body) .bk-wa-float { right: 14px; bottom: 14px; width: 56px; height: 56px; padding: 0; justify-content: center; }
+  body:not(.admin-body) .bk-wa-float span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+
+/* Keep the WhatsApp button out of the way of the cookie banner */
+body:not(.admin-body) .consent-bar:not([hidden]) ~ .bk-wa-float { display: none; }
+
+@media print {
+  body:not(.admin-body) .bk-wa-float { display: none; }
+}

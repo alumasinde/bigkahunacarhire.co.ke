@@ -127,6 +127,23 @@ final class StyleEngine
 
     private function fontStyles(): string
     {
+        // Self-hosted variable font (no render-blocking Google Fonts request).
+        // "Inter Fallback" is Arial resized to Inter's metrics so text does
+        // not jump when the real font arrives (less layout shift / CLS).
+        $local = trim((string) ($this->config['font']['font_local'] ?? ''));
+        if ($local !== '' && preg_match('~^fonts/[A-Za-z0-9._-]+\.woff2$~', $local)
+            && is_file(APP_ROOT . '/public_html/assets/' . $local)) {
+            $href = e(base_url('assets/' . $local));
+            return '<link rel="preload" href="' . $href . '" as="font" type="font/woff2" crossorigin>'
+                . '<style>'
+                . '@font-face{font-family:"Inter";font-style:normal;font-weight:100 900;font-display:swap;'
+                . 'src:url("' . $href . '") format("woff2");'
+                . 'unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}'
+                . '@font-face{font-family:"Inter Fallback";src:local("Arial");'
+                . 'ascent-override:90.44%;descent-override:22.52%;line-gap-override:0%;size-adjust:107.12%}'
+                . '</style>';
+        }
+
         $url = trim((string) ($this->config['font']['font_css_url'] ?? ''));
 
         if ($url === '' || !filter_var($url, FILTER_VALIDATE_URL) || parse_url($url, PHP_URL_SCHEME) !== 'https') {
@@ -144,7 +161,7 @@ final class StyleEngine
 
         foreach (['brand', 'text', 'surface', 'layout', 'border', 'spacing', 'font'] as $section) {
             foreach ($this->config[$section] ?? [] as $key => $value) {
-                if ($section === 'font' && $key === 'font_css_url') {
+                if ($section === 'font' && ($key === 'font_css_url' || $key === 'font_local')) {
                     continue;
                 }
 

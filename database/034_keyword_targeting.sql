@@ -17,8 +17,7 @@ UPDATE settings SET setting_value = 'Car Hire in Nairobi & Mombasa.'
  WHERE setting_group = 'website' AND setting_key = 'hero_title';
 UPDATE settings SET setting_value = 'Self-drive or with a driver.'
  WHERE setting_group = 'website' AND setting_key = 'hero_title_accent';
-UPDATE settings SET setting_value = 'Affordable self-drive and chauffeur car hire across Kenya, from Nairobi city trips and JKIA pickups to Coast holidays and upcountry road trips.'
- WHERE setting_group = 'website' AND setting_key = 'hero_lead';
+-- hero_lead left as is (your own "Drive Kenya. Ride the Kahuna." line).
 
 -- Nairobi: the money page ("car hire nairobi", Medium KD, >1000/mo).
 UPDATE seo_pages SET

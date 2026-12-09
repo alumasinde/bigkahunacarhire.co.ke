@@ -35,6 +35,7 @@ final class HomeController
         $seo = seo_for('home');
         $heroPath = $featuredCars[0]['image_path'] ?? null;
         if (!empty($heroPath)) {
+            $seo['og_image'] = $heroPath;
             $seo['preload_image'] = car_image_best_variant($heroPath, 1200);
             $seo['preload_srcset'] = car_image_srcset($heroPath);
             $seo['preload_sizes'] = '100vw';

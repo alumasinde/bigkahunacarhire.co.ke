@@ -63,7 +63,10 @@
   </div>
 </div>
 <?php endif; ?>
-<script src="<?= asset('js/main.js') ?>"></script>
-<script src="<?= asset('js/analytics.js') ?>"></script>
+<?php if ($waFloat = setting('general', 'whatsapp_number')): ?>
+<a class="bk-wa-float" href="https://wa.me/<?= e(preg_replace('/\D+/', '', $waFloat)) ?>?text=<?= rawurlencode("Hi Big Kahuna, I'd like to hire a car.") ?>" target="_blank" rel="noopener" aria-label="Chat with us on WhatsApp"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i><span>WhatsApp us</span></a>
+<?php endif; ?>
+<script src="<?= asset('js/main.js') ?>" defer></script>
+<script src="<?= asset('js/analytics.js') ?>" defer></script>
 </body>
 </html>
