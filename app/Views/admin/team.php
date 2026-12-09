@@ -9,6 +9,7 @@ $permLabels = [
     'seo.manage'      => ['Website content', 'SEO pages and travel guides'],
     'settings.manage' => ['Settings', 'Settings, promo codes, reviews'],
     'users.manage'    => ['Team', 'Add and manage team members'],
+    'partners.manage' => ['Partners', 'Partner cars, statements and payouts'],
 ];
 $roleCounts = [];
 foreach ($members as $m) $roleCounts[$m['role_name']] = ($roleCounts[$m['role_name']] ?? 0) + 1;

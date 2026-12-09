@@ -247,6 +247,19 @@ final class AdminController
             flash('success', 'Car added. You can now add gallery photos below.');
         }
 
+        // Owner (Big Kahuna or a partner) — only people who manage partners
+        // see these fields, so leave the owner alone when they are absent.
+        if (Auth::can('partners.manage') && array_key_exists('partner_id', $_POST)) {
+            $before = $id ? ($carService->find($id) ?? []) : [];
+            $partnerId = (int)$_POST['partner_id'] ?: null;
+            $pctRaw = trim((string)($_POST['partner_commission_pct'] ?? ''));
+            $pct = $pctRaw !== '' && is_numeric($pctRaw) ? (float)$pctRaw : null;
+            PartnerService::make()->assignCar((int)$savedId, $partnerId, $pct);
+            if ((int)($before['partner_id'] ?? 0) !== (int)$partnerId || (string)($before['partner_commission_pct'] ?? '') !== (string)($pct ?? '')) {
+                AuditService::make()->log('car.owner_changed', 'Car owner set to ' . ($partnerId ? ('partner #' . $partnerId . ($pct !== null ? " at {$pct}% commission" : '')) : 'Big Kahuna') . '.', null, 'car', (int)$savedId);
+            }
+        }
+
         // Extra gallery photos (multi-file input: gallery_images[])
         if (!empty($_FILES['gallery_images']['name'][0])) {
             $count = count($_FILES['gallery_images']['name']);

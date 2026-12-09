@@ -65,6 +65,36 @@
     })();
     </script>
 
+    <?php if (Auth::can('partners.manage')):
+      $partnerList = PartnerService::make()->all();
+      $ownerId = (int)($car['partner_id'] ?? 0); ?>
+    <div class="form-row">
+      <div class="form-group">
+        <label for="partner_id">Owner</label>
+        <select id="partner_id" name="partner_id">
+          <option value="">Big Kahuna (own car)</option>
+          <?php foreach ($partnerList as $pp): if (!$pp['is_active'] && (int)$pp['id'] !== $ownerId) continue; ?>
+            <option value="<?= (int)$pp['id'] ?>" data-commission="<?= e((string)$pp['default_commission_pct']) ?>" <?= $ownerId === (int)$pp['id'] ? 'selected' : '' ?>><?= e(PartnerService::fullName($pp)) ?> (partner)</option>
+          <?php endforeach; ?>
+        </select>
+        <small style="color:var(--color-text-faint);">For a partner's car, the owner is paid their share from <a href="<?= base_url('admin/partners') ?>">Partners</a>. Customers never see the owner.</small>
+      </div>
+      <div class="form-group" id="partner-commission-group"<?= $ownerId ? '' : ' hidden' ?>>
+        <label for="partner_commission_pct">Big Kahuna commission on this car (%)</label>
+        <input type="number" id="partner_commission_pct" name="partner_commission_pct" min="0" max="100" step="0.5" value="<?= e((string)($car['partner_commission_pct'] ?? '')) ?>" placeholder="Partner default">
+        <small style="color:var(--color-text-faint);">Leave empty to use the partner's default. Changes apply to bookings not yet completed; finished bookings keep their deal.</small>
+      </div>
+    </div>
+    <script>
+    (function(){
+      var s=document.getElementById('partner_id'),g=document.getElementById('partner-commission-group'),i=document.getElementById('partner_commission_pct');
+      if(!s)return;
+      function sync(){var o=s.options[s.selectedIndex];g.hidden=!s.value;if(i)i.placeholder=s.value&&o.dataset.commission?('Partner default: '+o.dataset.commission+'%'):'Partner default';}
+      s.addEventListener('change',sync);sync();
+    })();
+    </script>
+    <?php endif; ?>
+
     <div class="form-row">
       <div class="form-group">
         <label for="chauffeur_fee_per_day">Chauffeur Fee / Day (KES)</label>

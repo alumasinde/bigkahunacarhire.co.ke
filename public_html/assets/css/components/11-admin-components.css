@@ -202,3 +202,61 @@ table.data-table tr:hover td { background: #FAFBFB; }
   .role-grid { padding: 16px; }
 }
 .role-switch, .role-switch strong, .role-switch small { text-transform: none; letter-spacing: normal; }
+
+/* ---------- Partners (admin/partners) ---------- */
+.partner-empty { padding: 28px 22px; color: var(--color-text-faint); }
+.partner-empty p { margin: 0; }
+.partner-row { grid-template-columns: 44px minmax(0, 1.5fr) minmax(0, 1fr) 140px auto; }
+.partner-car-row { grid-template-columns: 44px minmax(0, 1.6fr) minmax(0, 1fr) auto; }
+.partner-owed { text-align: right; }
+.partner-owed small { display: block; font-size: .72rem; color: var(--color-text-faint); text-transform: uppercase; letter-spacing: .05em; }
+.partner-owed strong { font-size: .98rem; color: var(--color-text-faint); }
+.partner-owed.has-money strong { color: #1F6B43; }
+.partner-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 18px 22px; }
+.partner-tile { padding: 14px 16px; border: 1px solid var(--color-border); border-radius: 12px; background: #FAFAF8; }
+.partner-tile small { display: block; font-size: .74rem; color: var(--color-text-faint); text-transform: uppercase; letter-spacing: .05em; }
+.partner-tile strong { display: block; font-size: 1.35rem; margin: 2px 0; color: var(--color-text, #1B2021); }
+.partner-tile span { font-size: .8rem; color: var(--color-text-faint); }
+.partner-tile.is-main { background: #111516; border-color: #111516; }
+.partner-tile.is-main small, .partner-tile.is-main span { color: rgba(255,255,255,.65); }
+.partner-tile.is-main strong { color: #E3B33C; }
+.partner-notes { margin: 0 22px 18px; padding: 10px 12px; border-radius: 10px; background: #FFF8E8; color: #6B4E0B; font-size: .85rem; }
+.partner-upto { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.partner-upto label { margin: 0; font-size: .78rem; }
+.partner-upto input { min-height: 36px; }
+.partner-table th, .partner-table td { vertical-align: top; }
+.partner-table .num { text-align: right; white-space: nowrap; }
+.partner-table td small { color: var(--color-text-faint); }
+.partner-table tfoot td { font-weight: 700; border-top: 2px solid var(--color-border); }
+.team-card > .table-wrap, .team-card form > .table-wrap { padding: 0 22px; }
+.partner-payout { margin: 16px 22px 22px; padding: 18px; border: 1px solid var(--color-border); border-radius: 12px; background: #FAFAF8; }
+.partner-payout-total { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.partner-payout-total small { font-size: .78rem; color: var(--color-text-faint); text-transform: uppercase; letter-spacing: .05em; }
+.partner-payout-total strong { font-size: 1.5rem; color: #1F6B43; }
+.partner-payout-total span { font-size: .85rem; color: var(--color-text-faint); }
+.partner-payout-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.partner-sub { padding: 8px 22px 22px; border-top: 1px solid var(--color-border); }
+.partner-sub h3 { margin: 14px 0 2px; font-size: 1rem; }
+.partner-sub > p { margin: 0 0 10px; font-size: .84rem; color: var(--color-text-faint); }
+.partner-sub .table-wrap { padding: 0; }
+.partner-foot { margin: 8px 22px 16px; font-size: .8rem; color: var(--color-text-faint); }
+.partner-filters { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; padding: 16px 22px 0; }
+.partner-filters .form-group { margin: 0; }
+
+@media (max-width: 900px) {
+  .partner-row, .partner-car-row { grid-template-columns: 44px minmax(0, 1fr) auto; grid-template-areas: "av who act" "av meta act" "av owed act"; }
+  .partner-owed { grid-area: owed; text-align: left; }
+  .partner-tiles, .partner-payout-fields { grid-template-columns: 1fr; }
+}
+@media (max-width: 560px) {
+  .partner-tiles, .partner-filters, .partner-sub { padding-left: 16px; padding-right: 16px; }
+  .partner-payout, .partner-notes { margin-left: 16px; margin-right: 16px; }
+  .team-card > .table-wrap, .team-card form > .table-wrap { padding: 0 16px; }
+}
+/* Outline <button>s inside Team/Partner cards (the generic admin style makes them white) */
+.team-card button.btn-outline { color: var(--color-text, #1B2021); background: #fff; border-color: var(--color-border); }
+.team-card button.btn-outline:hover { background: #F5F4F0; }
+.partner-upto { flex-direction: row; }
+.partner-upto label { display: inline; text-transform: none; letter-spacing: normal; color: var(--color-text-faint); }
+.partner-upto input[type=date] { width: auto; min-height: 36px; padding: 4px 8px; }
+.partner-filters label { text-transform: none; letter-spacing: normal; }

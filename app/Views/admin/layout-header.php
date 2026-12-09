@@ -65,6 +65,9 @@ foreach ($adminCssComponents as $component): ?>
       <a href="<?= base_url('admin/seo-pages') ?>" class="<?= str_starts_with($current, 'admin/seo-pages') ? 'active' : '' ?>"><i class="fa-solid fa-magnifying-glass-chart"></i> SEO Pages</a>
       <a href="<?= base_url('admin/guides') ?>" class="<?= str_starts_with($current, 'admin/guides') ? 'active' : '' ?>"><i class="fa-solid fa-route"></i> Guides</a>
     <?php endif; ?>
+    <?php if (Auth::can('partners.manage')): ?>
+      <a href="<?= base_url('admin/partners') ?>" class="<?= str_starts_with($current, 'admin/partners') ? 'active' : '' ?>"><i class="fa-solid fa-handshake"></i> Partners</a>
+    <?php endif; ?>
     <?php if (Auth::can('users.manage')): ?>
       <a href="<?= base_url('admin/team') ?>" class="<?= str_starts_with($current, 'admin/team') ? 'active' : '' ?>"><i class="fa-solid fa-users"></i> Team</a>
     <?php endif; ?>

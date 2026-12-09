@@ -812,13 +812,15 @@ final class BookingService
 
             $update = $this->db->prepare(
                 'UPDATE bookings SET return_date = :return_date, total_days = :days, total_price = :price,
-                    subtotal_price = :subtotal, discount_amount = :discount, discount_label = :label, promo_discount = :promo
+                    subtotal_price = :subtotal, discount_amount = :discount, discount_label = :label, promo_discount = :promo,
+                    chauffeur_amount = :chauffeur
                  WHERE id = :id'
             );
             $update->execute([
                 ':return_date' => $newReturn->format('Y-m-d H:i:s'),
                 ':days' => $days,
                 ':price' => $totalPrice,
+                ':chauffeur' => $price['chauffeur_subtotal'] ?? null,
                 ':subtotal' => $price['subtotal'],
                 ':discount' => $price['discount_amount'],
                 ':label' => $price['discount_label'],

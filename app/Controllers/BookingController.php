@@ -274,6 +274,12 @@ final class BookingController
         $notifications = NotificationService::make();
         $booking['public_url'] = base_url('booking/' . rawurlencode($booking['booking_ref']) . '/' . $publicToken);
         $notifications->notifyBookingCreated($booking);
+        // Partner cars: remember the owner, commission and driver part now.
+        try {
+            PartnerService::make()->snapshotBooking((int)$bookingId, isset($price['chauffeur_subtotal']) ? (float)$price['chauffeur_subtotal'] : null);
+        } catch (Throwable $e) {
+            error_log('[PARTNER SNAPSHOT] ' . $e->getMessage());
+        }
         $notifications->notifyAdminNewBooking($booking);
         $_SESSION['last_booking_id'] = $bookingId;
         $_SESSION['last_booking_token'] = $publicToken;
