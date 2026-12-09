@@ -362,6 +362,38 @@ final class NotificationService
         );
     }
 
+    /**
+     * New message from the website contact form. The email's Reply-To is the
+     * customer, so the team can answer straight from their inbox.
+     */
+    public function notifyAdminNewMessage(array $msg): void
+    {
+        $name = (string)($msg['name'] ?? '');
+        $email = (string)($msg['email'] ?? '');
+        $phone = trim((string)($msg['phone'] ?? ''));
+        $subjectLine = trim((string)($msg['subject'] ?? ''));
+        $adminUrl = base_url('admin/messages');
+
+        $subject = 'New website message' . ($subjectLine !== '' ? ': ' . mb_strimwidth($subjectLine, 0, 60, '…') : '') . " — {$name}";
+        $html = $this->wrapEmail(
+            'New message from the website',
+            '<strong>' . e($name) . '</strong> &lt;' . e($email) . '&gt;' . ($phone !== '' ? ' · ' . e($phone) : '') . '<br>'
+                . ($subjectLine !== '' ? '<strong>Subject:</strong> ' . e($subjectLine) . '<br>' : '')
+                . '<br>' . nl2br(e((string)($msg['message'] ?? ''))) . '<br><br>'
+                . 'Just reply to this email to answer ' . e($name) . ' directly, or use <a href="' . e($adminUrl) . '">Admin → Messages</a>.'
+        );
+        $sms = "New website message from {$name}" . ($phone !== '' ? " ({$phone})" : '') . ': ' . mb_strimwidth((string)($msg['message'] ?? ''), 0, 90, '…');
+
+        $this->sendAdmin($subject, $html, $sms, null, 'admin_new_message', filter_var($email, FILTER_VALIDATE_EMAIL) ? $email : null);
+        $this->notifyAdminWhatsApp(
+            "✉️ *NEW WEBSITE MESSAGE*\n\n👤 {$name}\n📧 {$email}" . ($phone !== '' ? "\n📱 {$phone}" : '')
+                . ($subjectLine !== '' ? "\n📝 {$subjectLine}" : '')
+                . "\n\n" . mb_strimwidth((string)($msg['message'] ?? ''), 0, 500, '…')
+                . "\n\n🔎 {$adminUrl}",
+            'admin_new_message'
+        );
+    }
+
     /** A customer submitted a manual M-Pesa code: staff must check it. */
     public function notifyAdminManualPaymentSubmitted(array $booking, float $amount, string $code, string $phone): void
     {
@@ -416,10 +448,10 @@ final class NotificationService
     }
 
     /** Email + SMS to every admin/team recipient. */
-    private function sendAdmin(string $subject, string $html, string $smsText, ?int $bookingId = null, string $eventKey = 'notification'): void
+    private function sendAdmin(string $subject, string $html, string $smsText, ?int $bookingId = null, string $eventKey = 'notification', ?string $replyTo = null): void
     {
         foreach (self::adminEmails() as $email) {
-            $this->sendBoth($email, null, $subject, $html, $smsText, $bookingId, $eventKey);
+            $this->sendBoth($email, null, $subject, $html, $smsText, $bookingId, $eventKey, $replyTo);
         }
         foreach (self::adminPhones() as $phone) {
             $this->sendBoth(null, $phone, $subject, $html, $smsText, $bookingId, $eventKey);
@@ -469,11 +501,11 @@ final class NotificationService
         return $results;
     }
 
-    private function sendBoth(?string $email, ?string $phone, string $subject, string $html, string $smsText, ?int $bookingId = null, string $eventKey = 'notification'): void
+    private function sendBoth(?string $email, ?string $phone, string $subject, string $html, string $smsText, ?int $bookingId = null, string $eventKey = 'notification', ?string $replyTo = null): void
     {
         if (setting('notifications', 'email_enabled', '1') === '1' && !empty($email)) {
             try {
-                $this->mail->send($email, $subject, $html);
+                $this->mail->send($email, $subject, $html, $replyTo);
                 $this->logDelivery($bookingId, 'email', $email, $eventKey, 'sent', 'mail');
             } catch (Throwable $e) {
                 $this->logDelivery($bookingId, 'email', $email, $eventKey, 'failed', 'mail', null, $e->getMessage());

@@ -24,13 +24,21 @@ final class ContactController
             redirect('contact');
         }
 
-        ContactService::make()->create([
+        $contact = [
             'name'    => $name,
             'email'   => $email,
             'phone'   => trim($_POST['phone'] ?? ''),
             'subject' => trim($_POST['subject'] ?? ''),
             'message' => $message,
-        ]);
+        ];
+        ContactService::make()->create($contact);
+
+        // Tell the team (emails, SMS numbers, Telegram/WhatsApp alerts).
+        try {
+            NotificationService::make()->notifyAdminNewMessage($contact);
+        } catch (Throwable $e) {
+            error_log('[CONTACT ALERT] ' . $e->getMessage());
+        }
 
         flash('success', 'Thanks for reaching out! We will get back to you shortly.');
         redirect('contact?sent=1');

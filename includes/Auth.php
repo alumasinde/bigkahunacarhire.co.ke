@@ -107,6 +107,41 @@ final class Auth
             flash('error', 'Please sign in to continue.');
             redirect('admin/login');
         }
+        self::refresh();
+    }
+
+    /**
+     * Once per request: reload the signed-in user's status and role, so a
+     * suspended member is signed out at once and role changes apply on the
+     * next page load (not only after logging in again).
+     */
+    private static function refresh(): void
+    {
+        static $done = false;
+        if ($done) return;
+        $done = true;
+
+        $stmt = Database::connection()->prepare(
+            'SELECT u.first_name, u.last_name, u.status, u.role_id, r.name AS role_name
+             FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = :id LIMIT 1'
+        );
+        $stmt->execute([':id' => (int) $_SESSION['user_id']]);
+        $row = $stmt->fetch();
+
+        if (!$row || $row['status'] !== 'active') {
+            self::logout();
+            if (session_status() !== PHP_SESSION_ACTIVE) session_start();
+            flash('error', 'Your account is not active. Contact the business owner.');
+            redirect('admin/login');
+        }
+
+        $_SESSION['first_name'] = $row['first_name'];
+        $_SESSION['last_name']  = $row['last_name'];
+        if ((int) $row['role_id'] !== (int) ($_SESSION['role_id'] ?? 0)) {
+            self::$permissionCache = null;
+        }
+        $_SESSION['role']    = $row['role_name'];
+        $_SESSION['role_id'] = (int) $row['role_id'];
     }
 
     public static function requirePermission(string $permission): void

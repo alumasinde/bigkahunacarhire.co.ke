@@ -24,7 +24,7 @@ final class SmtpMailer
     /**
      * @throws RuntimeException on any SMTP transport/auth failure
      */
-    public function send(string $fromEmail, string $fromName, string $to, string $subject, string $htmlBody): void
+    public function send(string $fromEmail, string $fromName, string $to, string $subject, string $htmlBody, ?string $replyTo = null): void
     {
         $transport = $this->encryption === 'ssl' ? 'ssl://' : '';
         $this->socket = @fsockopen($transport . $this->host, $this->port, $errno, $errstr, 15);
@@ -57,13 +57,18 @@ final class SmtpMailer
         $headers = [
             "From: {$fromName} <{$fromEmail}>",
             "To: <{$to}>",
+            "Reply-To: " . (($replyTo !== null && filter_var($replyTo, FILTER_VALIDATE_EMAIL)) ? $replyTo : $fromEmail),
+            "Message-ID: <" . bin2hex(random_bytes(12)) . '@' . (substr(strrchr($fromEmail, '@') ?: '@localhost', 1)) . '>',
             "Subject: {$this->encodeHeader($subject)}",
             "MIME-Version: 1.0",
             "Content-Type: text/html; charset=UTF-8",
             "Date: " . date('r'),
         ];
 
-        $message = implode("\r\n", $headers) . "\r\n\r\n" . $htmlBody . "\r\n.";
+        // Normalise line endings and dot-stuff lines that start with "." (RFC 5321).
+        $body = preg_replace('/\r\n|\r|\n/', "\r\n", $htmlBody) ?? $htmlBody;
+        $body = preg_replace('/^\./m', '..', $body) ?? $body;
+        $message = implode("\r\n", $headers) . "\r\n\r\n" . $body . "\r\n.";
         $this->command($message);
         $this->command("QUIT");
 

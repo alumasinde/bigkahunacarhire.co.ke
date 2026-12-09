@@ -65,6 +65,9 @@ foreach ($adminCssComponents as $component): ?>
       <a href="<?= base_url('admin/seo-pages') ?>" class="<?= str_starts_with($current, 'admin/seo-pages') ? 'active' : '' ?>"><i class="fa-solid fa-magnifying-glass-chart"></i> SEO Pages</a>
       <a href="<?= base_url('admin/guides') ?>" class="<?= str_starts_with($current, 'admin/guides') ? 'active' : '' ?>"><i class="fa-solid fa-route"></i> Guides</a>
     <?php endif; ?>
+    <?php if (Auth::can('users.manage')): ?>
+      <a href="<?= base_url('admin/team') ?>" class="<?= str_starts_with($current, 'admin/team') ? 'active' : '' ?>"><i class="fa-solid fa-users"></i> Team</a>
+    <?php endif; ?>
     <?php if ((Auth::user()['role'] ?? '') === 'super_admin'): ?>
       <a href="<?= base_url('admin/purge-data') ?>" class="<?= $current === 'admin/purge-data' ? 'active' : '' ?>"><i class="fa-solid fa-triangle-exclamation"></i> Purge Data</a>
     <?php endif; ?>
@@ -78,6 +81,7 @@ foreach ($adminCssComponents as $component): ?>
   </nav>
   <div class="admin-user">
     Signed in as <strong><?= e(Auth::fullName()) ?></strong><br>
+    <a href="<?= base_url('admin/account') ?>"><i class="fa-solid fa-circle-user"></i> My Account</a> &middot;
     <a href="<?= base_url('admin/logout') ?>"><i class="fa-solid fa-right-from-bracket"></i> Log Out</a>
   </div>
 </aside>
