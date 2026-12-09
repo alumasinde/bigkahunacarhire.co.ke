@@ -1656,6 +1656,26 @@ final class AdminController
     }
 
     /** Sends one sample admin alert so the WhatsApp setup can be checked without a real booking. */
+    /** Send a test alert to every team email, SMS number and the Telegram group. */
+    public function testAlerts(): void
+    {
+        Auth::requirePermission('settings.manage');
+        if (!verify_csrf()) {
+            flash('error', 'Session expired.');
+            redirect('admin/settings#notifications');
+        }
+        $results = (new NotificationService())->sendAdminTest();
+        if ($results === []) {
+            flash('error', 'Nothing to test: add team emails, SMS numbers or enable Telegram, then save.');
+            redirect('admin/settings#notifications');
+        }
+        $ok = array_filter($results, static fn(array $r): bool => $r['ok']);
+        $lines = array_map(static fn(array $r): string => ($r['ok'] ? '✓ ' : '✗ ') . $r['channel'] . ' ' . $r['to'] . ($r['ok'] ? '' : ' — ' . $r['detail']), $results);
+        AuditService::make()->log('alerts.test.sent', 'Admin sent a team test alert.', null, 'settings', null, ['results' => count($results), 'ok' => count($ok)]);
+        flash(count($ok) === count($results) ? 'success' : 'error', 'Test alert: ' . implode(' | ', $lines));
+        redirect('admin/settings#notifications');
+    }
+
     public function testWhatsApp(): void
     {
         Auth::requirePermission('settings.manage');
@@ -1818,7 +1838,25 @@ final class AdminController
             foreach ($values as $key => $value) {
                 $values[$key] = trim((string) $value);
             }
-            foreach (['unfinished_followup_enabled', 'email_enabled', 'sms_enabled', 'whatsapp_enabled', 'whatsapp_customer_enabled', 'whatsapp_payment_due_enabled', 'whatsapp_return_reminders_enabled', 'whatsapp_post_rental_enabled'] as $flag) {
+            if (isset($values['admin_notification_email'])) {
+                $emails = array_values(array_filter(preg_split('/[\s,;]+/', $values['admin_notification_email']) ?: []));
+                $bad = array_filter($emails, static fn(string $e): bool => !filter_var($e, FILTER_VALIDATE_EMAIL));
+                if ($bad) $errors[] = 'Not a valid email: ' . implode(', ', $bad) . '.';
+                $values['admin_notification_email'] = implode(', ', array_unique(array_map('strtolower', $emails)));
+            }
+            if (isset($values['admin_notification_phone'])) {
+                $phones = [];
+                foreach (array_filter(array_map('trim', preg_split('/[,;\r\n]+/', $values['admin_notification_phone']) ?: [])) as $p) {
+                    $n = (new MpesaService())->normalizePhone($p);
+                    if (!preg_match('/^254[17]\d{8}$/', $n)) { $errors[] = 'Not a valid Kenyan number: ' . $p . '.'; continue; }
+                    $phones[] = $n;
+                }
+                $values['admin_notification_phone'] = implode(', ', array_unique($phones));
+            }
+            if (isset($values['telegram_chat_id']) && $values['telegram_chat_id'] !== '' && !preg_match('/^(-?\d{5,20}|@[A-Za-z0-9_]{5,32})$/', $values['telegram_chat_id'])) {
+                $errors[] = 'Telegram chat ID should be a number like -1001234567890.';
+            }
+            foreach (['telegram_enabled', 'unfinished_followup_enabled', 'email_enabled', 'sms_enabled', 'whatsapp_enabled', 'whatsapp_customer_enabled', 'whatsapp_payment_due_enabled', 'whatsapp_return_reminders_enabled', 'whatsapp_post_rental_enabled'] as $flag) {
                 if (isset($values[$flag])) $values[$flag] = $values[$flag] === '1' ? '1' : '0';
             }
             if (isset($values['whatsapp_provider']) && !in_array($values['whatsapp_provider'], ['cloud_api', 'callmebot'], true)) {

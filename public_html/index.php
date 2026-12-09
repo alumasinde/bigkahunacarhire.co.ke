@@ -162,6 +162,7 @@ $routes = [
     'GET /admin/settings'            => ['AdminController', 'settings'],
     'POST /admin/settings/save'      => ['AdminController', 'saveSettings'],
     'POST /admin/settings/whatsapp-test' => ['AdminController', 'testWhatsApp'],
+    'POST /admin/settings/alert-test' => ['AdminController', 'testAlerts'],
 
     'GET /account/login'             => ['CustomerController', 'showLogin'],
     'POST /account/login'            => ['CustomerController', 'login'],

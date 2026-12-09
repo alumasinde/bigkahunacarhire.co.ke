@@ -127,6 +127,8 @@ define('AT_BASE_URL', AT_ENV === 'production'
 // WhatsApp Business Cloud API + temporary CallMeBot fallback for admin alerts
 // ---------------------------------------------------------------
 define('CALLMEBOT_APIKEY', env('CALLMEBOT_APIKEY', ''));
+// Telegram bot for free team alerts (see app/Services/TelegramService.php)
+define('TELEGRAM_BOT_TOKEN', env('TELEGRAM_BOT_TOKEN', ''));
 define('WHATSAPP_CLOUD_API_VERSION', env('WHATSAPP_CLOUD_API_VERSION', 'v23.0'));
 define('WHATSAPP_CLOUD_ACCESS_TOKEN', env('WHATSAPP_CLOUD_ACCESS_TOKEN', ''));
 define('WHATSAPP_CLOUD_PHONE_NUMBER_ID', env('WHATSAPP_CLOUD_PHONE_NUMBER_ID', ''));

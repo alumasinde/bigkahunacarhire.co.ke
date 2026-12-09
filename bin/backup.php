@@ -174,7 +174,7 @@ try {
     fwrite(STDERR, 'Backup FAILED: ' . $message . "\n");
     error_log('[BACKUP] ' . $message);
     try {
-        $to = setting('notifications', 'admin_notification_email', '');
+        $to = NotificationService::adminEmails()[0] ?? '';
         if ($to !== '' && filter_var($to, FILTER_VALIDATE_EMAIL)) {
             (new MailService())->send(
                 $to,

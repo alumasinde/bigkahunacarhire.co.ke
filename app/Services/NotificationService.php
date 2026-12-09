@@ -304,8 +304,6 @@ final class NotificationService
 
     public function notifyAdminNewBooking(array $booking): void
     {
-        $adminEmail = setting('notifications', 'admin_notification_email');
-        $adminPhone = setting('notifications', 'admin_notification_phone');
 
         $subject = "New Booking — {$booking['booking_ref']}";
         $html = $this->wrapEmail(
@@ -317,7 +315,7 @@ final class NotificationService
         $sms = "New booking {$booking['booking_ref']}: {$booking['first_name']} {$booking['last_name']} — "
             . "{$booking['car_name']}, " . booking_total_label($booking) . '.';
 
-        $this->sendBoth($adminEmail, $adminPhone, $subject, $html, $sms, (int)$booking['id'], 'admin_new_booking');
+        $this->sendAdmin($subject, $html, $sms, (int)$booking['id'], 'admin_new_booking');
 
         $adminUrl = base_url('admin/bookings/' . (int)$booking['id']);
         $this->notifyAdminWhatsApp(
@@ -339,8 +337,6 @@ final class NotificationService
     {
         [$methodLabel, $refLabel, $refValue] = $this->paymentReceiptFields($payment);
 
-        $adminEmail = setting('notifications', 'admin_notification_email');
-        $adminPhone = setting('notifications', 'admin_notification_phone');
 
         $subject = "Payment Received — {$booking['booking_ref']}";
         $html = $this->wrapEmail(
@@ -352,7 +348,7 @@ final class NotificationService
         $sms = "Payment received: " . money($payment['amount']) . " ({$methodLabel}) for {$booking['booking_ref']} "
             . "({$refLabel} {$refValue}).";
 
-        $this->sendBoth($adminEmail, $adminPhone, $subject, $html, $sms, (int)$booking['id'], 'admin_payment_received');
+        $this->sendAdmin($subject, $html, $sms, (int)$booking['id'], 'admin_payment_received');
 
         $adminUrl = base_url('admin/bookings/' . (int)$booking['id']);
         $this->notifyAdminWhatsApp(
@@ -369,8 +365,6 @@ final class NotificationService
     /** A customer submitted a manual M-Pesa code: staff must check it. */
     public function notifyAdminManualPaymentSubmitted(array $booking, float $amount, string $code, string $phone): void
     {
-        $adminEmail = setting('notifications', 'admin_notification_email');
-        $adminPhone = setting('notifications', 'admin_notification_phone');
         $verifyUrl = base_url('admin/payments');
         $name = trim(($booking['first_name'] ?? '') . ' ' . ($booking['last_name'] ?? ''));
 
@@ -383,7 +377,7 @@ final class NotificationService
         );
         $sms = "Verify M-Pesa {$code}: " . money($amount) . " for {$booking['booking_ref']} ({$name}). {$verifyUrl}";
 
-        $this->sendBoth($adminEmail, $adminPhone, $subject, $html, $sms, (int)$booking['id'], 'admin_manual_payment_submitted');
+        $this->sendAdmin($subject, $html, $sms, (int)$booking['id'], 'admin_manual_payment_submitted');
         $this->notifyAdminWhatsApp(
             "🧾 *M-PESA CODE TO VERIFY* — {$booking['booking_ref']}\n\n"
                 . 'Amount: ' . money($amount) . "\nCode: {$code}\nFrom: {$phone}\nCustomer: {$name}\n\n"
@@ -395,6 +389,85 @@ final class NotificationService
     // -----------------------------------------------------------
     // Internals
     // -----------------------------------------------------------
+
+    /** Admin alert emails, comma/space/newline separated in settings. @return list<string> */
+    public static function adminEmails(): array
+    {
+        $raw = (string) setting('notifications', 'admin_notification_email', '');
+        $out = [];
+        foreach (preg_split('/[\s,;]+/', $raw) ?: [] as $email) {
+            if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL)) $out[] = strtolower($email);
+        }
+        return array_values(array_unique($out));
+    }
+
+    /** Admin alert SMS numbers (2547..., 2541...). @return list<string> */
+    public static function adminPhones(): array
+    {
+        $raw = (string) setting('notifications', 'admin_notification_phone', '');
+        $out = [];
+        foreach (preg_split('/[,;\r\n]+/', $raw) ?: [] as $phone) {
+            $digits = preg_replace('/\D+/', '', $phone) ?? '';
+            if ($digits === '' || $digits === '254700000000') continue;
+            if (preg_match('/^0([17]\d{8})$/', $digits, $m)) $digits = '254' . $m[1];
+            if (preg_match('/^254[17]\d{8}$/', $digits)) $out[] = $digits;
+        }
+        return array_values(array_unique($out));
+    }
+
+    /** Email + SMS to every admin/team recipient. */
+    private function sendAdmin(string $subject, string $html, string $smsText, ?int $bookingId = null, string $eventKey = 'notification'): void
+    {
+        foreach (self::adminEmails() as $email) {
+            $this->sendBoth($email, null, $subject, $html, $smsText, $bookingId, $eventKey);
+        }
+        foreach (self::adminPhones() as $phone) {
+            $this->sendBoth(null, $phone, $subject, $html, $smsText, $bookingId, $eventKey);
+        }
+    }
+
+    /** Free Telegram group alert for the whole team (every admin alert). */
+    private function notifyAdminTelegram(string $message, string $eventKey): void
+    {
+        $chatId = trim((string) setting('notifications', 'telegram_chat_id', ''));
+        if (setting('notifications', 'telegram_enabled', '0') !== '1' || $chatId === '' || !TelegramService::configured()) return;
+        try {
+            (new TelegramService())->send($chatId, str_replace('*', '', $message));
+            $this->logDelivery(null, 'telegram', $chatId, $eventKey, 'sent', 'telegram');
+        } catch (Throwable $e) {
+            $this->logDelivery(null, 'telegram', $chatId, $eventKey, 'failed', 'telegram', null, $e->getMessage());
+            error_log('[NOTIFICATION TELEGRAM ERROR] ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * "Send test alert" in Admin -> Settings -> Notifications.
+     * @return list<array{channel:string,to:string,ok:bool,detail:string}>
+     */
+    public function sendAdminTest(): array
+    {
+        $site = (string) setting('general', 'site_name', 'Big Kahuna Car Hire');
+        $text = "✅ Test alert from {$site}. New bookings and payments will be announced here.";
+        $results = [];
+        if (setting('notifications', 'email_enabled', '1') === '1') {
+            foreach (self::adminEmails() as $email) {
+                try { $this->mail->send($email, "Test alert — {$site}", $this->wrapEmail('Test alert', e($text))); $results[] = ['channel' => 'Email', 'to' => $email, 'ok' => true, 'detail' => 'sent']; }
+                catch (Throwable $e) { $results[] = ['channel' => 'Email', 'to' => $email, 'ok' => false, 'detail' => $e->getMessage()]; }
+            }
+        }
+        if (setting('notifications', 'sms_enabled', '1') === '1') {
+            foreach (self::adminPhones() as $phone) {
+                try { $this->sms->send($phone, $text); $results[] = ['channel' => 'SMS', 'to' => $phone, 'ok' => true, 'detail' => 'sent']; }
+                catch (Throwable $e) { $results[] = ['channel' => 'SMS', 'to' => $phone, 'ok' => false, 'detail' => $e->getMessage()]; }
+            }
+        }
+        $chatId = trim((string) setting('notifications', 'telegram_chat_id', ''));
+        if (setting('notifications', 'telegram_enabled', '0') === '1') {
+            try { (new TelegramService())->send($chatId, $text); $results[] = ['channel' => 'Telegram', 'to' => $chatId, 'ok' => true, 'detail' => 'sent']; }
+            catch (Throwable $e) { $results[] = ['channel' => 'Telegram', 'to' => $chatId, 'ok' => false, 'detail' => $e->getMessage()]; }
+        }
+        return $results;
+    }
 
     private function sendBoth(?string $email, ?string $phone, string $subject, string $html, string $smsText, ?int $bookingId = null, string $eventKey = 'notification'): void
     {
@@ -555,6 +628,7 @@ final class NotificationService
      */
     private function notifyAdminWhatsApp(string $message, string $eventKey = 'admin_alert', array $templateParameters = []): void
     {
+        $this->notifyAdminTelegram($message, $eventKey);
         $adminWhatsapp = setting('notifications', 'admin_whatsapp_phone');
         if (setting('notifications', 'whatsapp_enabled', '0') !== '1' || empty($adminWhatsapp)) return;
 

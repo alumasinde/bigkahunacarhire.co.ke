@@ -163,6 +163,39 @@ $pxId = setting('meta_pixel', 'pixel_id');
   <form action="<?= base_url('admin/settings/save') ?>" method="post">
     <?= csrf_field() ?>
     <input type="hidden" name="group" value="notifications">
+
+    <?php $tgReady = TelegramService::configured(); ?>
+    <h3 style="margin:4px 0 6px;">Who gets new booking &amp; payment alerts</h3>
+    <p class="settings-help" style="margin-top:0;">Every admin alert (new booking, quote request, payment received, M-Pesa code to verify) goes to all the emails and numbers below. Separate several with commas.</p>
+    <div class="form-row">
+      <div class="form-group">
+        <label for="admin-alert-emails">Team alert emails</label>
+        <textarea id="admin-alert-emails" name="settings[admin_notification_email]" rows="2" placeholder="you@gmail.com, bookings@bigkahunacarhire.co.ke"><?= e(setting('notifications','admin_notification_email','')) ?></textarea>
+        <small style="color:var(--color-text-faint);">Free. Use the Gmail app on your phones for instant push notifications.</small>
+      </div>
+      <div class="form-group">
+        <label for="admin-alert-phones">Team alert SMS numbers</label>
+        <textarea id="admin-alert-phones" name="settings[admin_notification_phone]" rows="2" placeholder="0712345678, 0722000000"><?= e(setting('notifications','admin_notification_phone','') === '254700000000' ? '' : setting('notifications','admin_notification_phone','')) ?></textarea>
+        <small style="color:var(--color-text-faint);">Paid per SMS. Needs <code>AT_USERNAME</code> / <code>AT_API_KEY</code> (Africa's Talking) in .env: <?= (AT_USERNAME !== '' && AT_API_KEY !== '') ? '<strong>set</strong>' : '<strong>missing</strong>' ?>.</small>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label for="telegram-enabled">Telegram team group alerts</label>
+        <select id="telegram-enabled" name="settings[telegram_enabled]">
+          <option value="1" <?= setting('notifications','telegram_enabled','0')==='1'?'selected':'' ?>>Enabled</option>
+          <option value="0" <?= setting('notifications','telegram_enabled','0')!=='1'?'selected':'' ?>>Disabled</option>
+        </select>
+        <small style="color:var(--color-text-faint);">Free and instant for the whole team. Bot token in .env (<code>TELEGRAM_BOT_TOKEN</code>): <strong><?= $tgReady ? 'set' : 'missing' ?></strong>.</small>
+      </div>
+      <div class="form-group">
+        <label for="telegram-chat-id">Telegram group chat ID</label>
+        <input type="text" id="telegram-chat-id" name="settings[telegram_chat_id]" value="<?= e(setting('notifications','telegram_chat_id','')) ?>" placeholder="-1001234567890">
+        <small style="color:var(--color-text-faint);">Add your bot to the team group, send any message in the group, then open <code>api.telegram.org/bot&lt;token&gt;/getUpdates</code> and copy <code>chat.id</code> (starts with -).</small>
+      </div>
+    </div>
+    <hr style="margin:18px 0;border:0;border-top:1px solid var(--color-border, #e2e1dc);">
+
     <div class="form-row">
       <div class="form-group"><label>Email Notifications</label><select name="settings[email_enabled]"><option value="1" <?= setting('notifications','email_enabled','1')==='1'?'selected':'' ?>>Enabled</option><option value="0" <?= setting('notifications','email_enabled','1')==='0'?'selected':'' ?>>Disabled</option></select></div>
       <div class="form-group"><label>SMS Notifications</label><select name="settings[sms_enabled]"><option value="1" <?= setting('notifications','sms_enabled','1')==='1'?'selected':'' ?>>Enabled</option><option value="0" <?= setting('notifications','sms_enabled','1')==='0'?'selected':'' ?>>Disabled</option></select></div>
@@ -218,6 +251,11 @@ $pxId = setting('meta_pixel', 'pixel_id');
       <br><small>Incoming messages also need the webhook in Meta pointed at <code><?= e(base_url('webhooks/whatsapp')) ?></code>.</small></span></div>
     <div class="settings-security-note"><i class="fa-brands fa-whatsapp"></i><span><strong>Cloud API credentials:</strong> keep <code>WHATSAPP_CLOUD_ACCESS_TOKEN</code>, <code>WHATSAPP_CLOUD_PHONE_NUMBER_ID</code>, <code>WHATSAPP_CLOUD_VERIFY_TOKEN</code> and <code>WHATSAPP_CLOUD_APP_SECRET</code> in <code>.env</code>. Do not store them in MySQL.</span></div>
     <button type="submit" class="btn btn-primary"><i class="fa-solid fa-floppy-disk"></i> Save Notification Settings</button>
+  </form>
+  <form action="<?= base_url('admin/settings/alert-test') ?>" method="post" style="margin-top:12px;">
+    <?= csrf_field() ?>
+    <button type="submit" class="btn btn-primary"><i class="fa-solid fa-bell"></i> Send test alert to the team</button>
+    <small style="display:block;color:var(--color-text-faint);margin-top:4px;">Sends a test to every team email, SMS number and the Telegram group, and shows which ones worked. Save your settings first.</small>
   </form>
   <form action="<?= base_url('admin/settings/whatsapp-test') ?>" method="post" style="margin-top:12px;">
     <?= csrf_field() ?>
