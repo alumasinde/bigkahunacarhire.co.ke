@@ -25,6 +25,8 @@
     var publicToken = box.getAttribute('data-public-token') || '';
     var pollTimer = null;
     var startedAt = 0;
+    var progressFill = null;
+    var PROMPT_MS = 75000; // the M-Pesa prompt lives about a minute
 
     function showError(msg) {
       if (!errorEl) return;
@@ -35,6 +37,7 @@
     function showState(icon, title, text) {
       if (!stateEl) return;
       stateEl.hidden = false;
+      stateEl.className = 'payment-waiting payment-inline-state';
       stateEl.innerHTML = '';
       var i = document.createElement('i');
       i.className = 'fa-solid ' + icon;
@@ -42,12 +45,32 @@
       strong.textContent = title;
       var span = document.createElement('span');
       span.textContent = text || '';
+      var bar = document.createElement('div');
+      bar.className = 'mpesa-progress';
+      progressFill = document.createElement('i');
+      bar.appendChild(progressFill);
       stateEl.appendChild(i);
       stateEl.appendChild(strong);
       stateEl.appendChild(span);
+      stateEl.appendChild(bar);
     }
 
-    function hideState() { if (stateEl) stateEl.hidden = true; }
+    function hideState() {
+      if (stateEl) stateEl.hidden = true;
+      progressFill = null;
+    }
+
+    function updateProgress() {
+      if (!progressFill) return;
+      var pct = Math.min(96, ((Date.now() - startedAt) / PROMPT_MS) * 100);
+      progressFill.style.width = pct + '%';
+    }
+
+    function completeProgress() {
+      if (!progressFill) return;
+      progressFill.style.width = '100%';
+      if (stateEl) stateEl.classList.add('is-success');
+    }
 
     function setBusy(busy, label) {
       btn.disabled = busy;
@@ -83,9 +106,10 @@
         .then(function (d) {
           if (d.status === 'completed') {
             stopPolling();
-            showState('fa-circle-check', 'Payment received' + (d.receipt ? ' · ' + d.receipt : ''), box.getAttribute('data-success-text'));
+            showState('fa-circle-check', 'Payment confirmed' + (d.receipt ? ' · ' + d.receipt : ''), box.getAttribute('data-success-text'));
+            completeProgress();
             box.dispatchEvent(new CustomEvent('mpesa:paid', { bubbles: true, detail: d }));
-            setTimeout(function () { window.location.reload(); }, 1500);
+            setTimeout(function () { window.location.reload(); }, 2000);
             return;
           }
           if (d.status === 'failed' || d.status === 'cancelled') {
@@ -108,6 +132,7 @@
     }
 
     function next(checkoutId) {
+      updateProgress();
       if (Date.now() - startedAt > MAX_WAIT_MS) {
         retryLater('Still waiting for M-Pesa', 'If you entered your PIN and received the M-Pesa SMS, your booking will update shortly; there is no need to pay again. If no prompt appeared, send it again.');
         return;
@@ -139,12 +164,20 @@
         .then(function (r) { return r.json().catch(function () { return { success: false, message: 'Unexpected server response. Please try again.' }; }); })
         .then(function (d) {
           if (d.status === 'paid') { window.location.reload(); return; }
-          if (!d.success || !d.checkout_request_id) throw new Error(d.message || 'Could not send the M-Pesa prompt.');
+          if (!d.success) throw new Error(d.message || 'Could not send the M-Pesa prompt.');
+          // Poll by checkout id normally; by payment id when the send answer
+          // was lost but the prompt may still be on the phone.
+          var pollKey = d.checkout_request_id || (d.payment_id ? 'p' + d.payment_id : null);
+          if (!pollKey) throw new Error(d.message || 'Could not send the M-Pesa prompt.');
           box.dispatchEvent(new CustomEvent('mpesa:sent', { bubbles: true, detail: d }));
           setBusy(true, 'Waiting for your PIN…');
-          showState('fa-mobile-screen-button', 'Check your phone', d.message || 'Enter your M-Pesa PIN on your phone to complete the payment.');
+          if (d.uncertain) {
+            showState('fa-mobile-screen-button', 'Checking with M-Pesa', d.message || 'If the prompt reached your phone, enter your M-Pesa PIN.');
+          } else {
+            showState('fa-mobile-screen-button', 'Check your phone', d.message || 'Enter your M-Pesa PIN on your phone to complete the payment.');
+          }
           startedAt = Date.now();
-          next(d.checkout_request_id);
+          next(pollKey);
         })
         .catch(function (e) {
           setBusy(false);

@@ -237,14 +237,24 @@ final class PaymentController
             // still open on the phone, hand it back instead of sending a
             // second one that could double-charge the customer.
             $pending = $paymentService->latestPendingDarajaForBooking($bookingId);
-            if ($pending && !empty($pending['checkout_request_id'])
-                && (time() - strtotime((string)$pending['created_at'])) < self::PROMPT_COOLDOWN) {
+            if ($pending && (time() - strtotime((string)$pending['created_at'])) < self::PROMPT_COOLDOWN) {
+                if (!empty($pending['checkout_request_id'])) {
+                    json_response([
+                        'success' => true,
+                        'resumed' => true,
+                        'payment_id' => (int)$pending['id'],
+                        'checkout_request_id' => (string)$pending['checkout_request_id'],
+                        'message' => 'A payment prompt was already sent to ' . $this->maskPhone((string)$pending['phone']) . '. Check the phone and enter your M-Pesa PIN.',
+                    ]);
+                }
+                // The previous send's answer was lost: the prompt may still
+                // be on the phone, so never send a second one. The page polls
+                // this payment by id until the callback catches up.
                 json_response([
                     'success' => true,
-                    'resumed' => true,
+                    'uncertain' => true,
                     'payment_id' => (int)$pending['id'],
-                    'checkout_request_id' => (string)$pending['checkout_request_id'],
-                    'message' => 'A payment prompt was already sent to ' . $this->maskPhone((string)$pending['phone']) . '. Check the phone and enter your M-Pesa PIN.',
+                    'message' => 'We are still checking the previous prompt. If it reached ' . $this->maskPhone((string)$pending['phone']) . ', enter your M-Pesa PIN.',
                 ]);
             }
 
@@ -262,6 +272,17 @@ final class PaymentController
                     'payment_id' => $paymentId,
                     'checkout_request_id' => $result['checkout_request_id'],
                     'message' => 'Check your phone and enter your M-Pesa PIN to pay ' . money($amount) . '.',
+                ]);
+            } catch (MpesaSendUncertain $e) {
+                // Safaricom may still have sent the prompt; without a
+                // CheckoutRequestID we cannot query it, but the callback can
+                // still attach. Keep it pending, never claim failure.
+                error_log('[MPESA STK UNCERTAIN] booking ' . $bookingId . ': ' . $e->getMessage());
+                json_response([
+                    'success' => true,
+                    'uncertain' => true,
+                    'payment_id' => $paymentId,
+                    'message' => 'We could not confirm the prompt was sent. If it reached ' . $this->maskPhone($normalized) . ', enter your M-Pesa PIN and we will still record the payment. Otherwise try again in a moment.',
                 ]);
             } catch (Throwable $e) {
                 error_log('[MPESA STK PUSH ERROR] ' . $e->getMessage());
@@ -421,7 +442,13 @@ final class PaymentController
     public function status(string $checkoutRequestId): void
     {
         $paymentService = PaymentService::make();
-        $payment = $paymentService->findByCheckoutId($checkoutRequestId);
+        // 'p{id}' polls by payment id: used when the send answer was lost and
+        // no CheckoutRequestID exists yet (MpesaSendUncertain path).
+        if (preg_match('/^p(\d+)$/', $checkoutRequestId, $m)) {
+            $payment = $paymentService->findById((int)$m[1]);
+        } else {
+            $payment = $paymentService->findByCheckoutId($checkoutRequestId);
+        }
         if (!$payment) {
             json_response(['status' => 'not_found'], 404);
         }
@@ -447,27 +474,35 @@ final class PaymentController
                 }
                 $payment = $paymentService->findByCheckoutId($checkoutRequestId) ?: $payment;
             }
-        } elseif ($payment['status'] === 'pending' && $this->isDarajaPrompt($payment) && $this->darajaCredentialsUsable()) {
-            // Daraja equivalent of the Kopo Kopo re-check: ask stkquery, so a
-            // payment still confirms when the callback cannot reach us (local
-            // testing, firewall, slow Safaricom retry).
+        } elseif ($payment['status'] === 'pending' && $this->isDarajaPrompt($payment)) {
             $age = time() - strtotime((string)$payment['created_at']);
             $sinceCheck = time() - strtotime((string)($payment['updated_at'] ?? $payment['created_at']));
-            if ($age >= 10 && $sinceCheck >= 8 && !empty($payment['checkout_request_id'])) {
+            if (empty($payment['checkout_request_id'])) {
+                // Uncertain send: nothing to query. Only the callback can
+                // still attach it; if it never arrives the row ages out so
+                // the customer can try again.
+                if ($age > 900) {
+                    $paymentService->markRequestFailed((int)$payment['id'], 'Prompt delivery could not be confirmed');
+                    $payment = $paymentService->findById((int)$payment['id']) ?: $payment;
+                }
+            } elseif ($age >= 10 && $sinceCheck >= 8 && $this->darajaCredentialsUsable()) {
+                // Daraja equivalent of the Kopo Kopo re-check: ask stkquery,
+                // so a payment still confirms when the callback cannot reach
+                // us (local testing, firewall, slow Safaricom retry).
                 $paymentService->touch((int)$payment['id']);
                 try {
                     $result = (new MpesaService())->stkQuery((string)$payment['checkout_request_id']);
                     if ($result['state'] === 'completed') {
-                        if ($paymentService->markCompleted($checkoutRequestId, '', $result['result_desc'] ?: 'M-Pesa payment received', $result['raw'])) {
+                        if ($paymentService->markCompleted((string)$payment['checkout_request_id'], '', $result['result_desc'] ?: 'M-Pesa payment received', $result['raw'])) {
                             $this->onPaymentCompleted((int)$payment['id']);
                         }
                     } elseif ($result['state'] === 'failed') {
-                        $paymentService->markFailed($checkoutRequestId, $result['result_code'] !== '' ? $result['result_code'] : 'QUERY', $result['result_desc'] ?: 'The M-Pesa prompt was not completed.', $result['raw']);
+                        $paymentService->markFailed((string)$payment['checkout_request_id'], $result['result_code'] !== '' ? $result['result_code'] : 'QUERY', $result['result_desc'] ?: 'The M-Pesa prompt was not completed.', $result['raw']);
                     }
                 } catch (Throwable $e) {
                     error_log('[MPESA STATUS CHECK] ' . $e->getMessage());
                 }
-                $payment = $paymentService->findByCheckoutId($checkoutRequestId) ?: $payment;
+                $payment = $paymentService->findByCheckoutId((string)$payment['checkout_request_id']) ?: $payment;
             }
         }
 
@@ -633,27 +668,51 @@ final class PaymentController
         }
 
         $checkoutRequestId = (string)($stkCallback['CheckoutRequestID'] ?? '');
+        $merchantRequestId = (string)($stkCallback['MerchantRequestID'] ?? '');
         $resultCode = (string)($stkCallback['ResultCode'] ?? '1');
         $resultDesc = (string)($stkCallback['ResultDesc'] ?? 'Unknown result');
 
+        $receipt = '';
+        $callbackAmount = null;
+        $callbackPhone = '';
+        foreach (($stkCallback['CallbackMetadata']['Item'] ?? []) as $item) {
+            $name = (string)($item['Name'] ?? '');
+            if ($name === 'MpesaReceiptNumber') {
+                $receipt = (string)($item['Value'] ?? '');
+            } elseif ($name === 'Amount') {
+                $callbackAmount = (float)($item['Value'] ?? 0);
+            } elseif ($name === 'PhoneNumber') {
+                $callbackPhone = (string)($item['Value'] ?? '');
+            }
+        }
+
         $paymentService = PaymentService::make();
         $payment = $paymentService->findByCheckoutId($checkoutRequestId);
+        if (!$payment) {
+            // The send answer was lost (MpesaSendUncertain) so this payment
+            // has no CheckoutRequestID yet. Attach it now instead of losing
+            // the money: match on phone + amount for successes, on "only one
+            // untracked send" for failures.
+            $orphan = null;
+            if ($resultCode === '0' && $callbackPhone !== '' && $callbackAmount !== null) {
+                $orphan = $paymentService->findOrphanedDarajaSend(
+                    (new MpesaService())->normalizePhone($callbackPhone),
+                    $callbackAmount
+                );
+            } elseif ($resultCode !== '0') {
+                $orphan = $paymentService->findSingleRecentOrphanedDaraja();
+            }
+            if ($orphan) {
+                error_log('[MPESA CALLBACK] attaching orphan payment ' . (int)$orphan['id'] . ' to ' . $checkoutRequestId);
+                $paymentService->attachCheckoutIds((int)$orphan['id'], $checkoutRequestId, $merchantRequestId);
+                $payment = $paymentService->findByCheckoutId($checkoutRequestId);
+            }
+        }
         if (!$payment) {
             json_response(['ResultCode' => 0, 'ResultDesc' => 'Accepted']);
         }
 
         if ($resultCode === '0') {
-            $receipt = '';
-            $callbackAmount = null;
-            foreach (($stkCallback['CallbackMetadata']['Item'] ?? []) as $item) {
-                $name = (string)($item['Name'] ?? '');
-                if ($name === 'MpesaReceiptNumber') {
-                    $receipt = (string)($item['Value'] ?? '');
-                } elseif ($name === 'Amount') {
-                    $callbackAmount = (float)($item['Value'] ?? 0);
-                }
-            }
-
             if ($receipt === '' || $callbackAmount === null || abs($callbackAmount - (float)$payment['amount']) > 0.009) {
                 $paymentService->markFailed($checkoutRequestId, 'AMOUNT', 'M-Pesa callback amount or receipt could not be validated.', $raw);
                 json_response(['ResultCode' => 0, 'ResultDesc' => 'Accepted']);

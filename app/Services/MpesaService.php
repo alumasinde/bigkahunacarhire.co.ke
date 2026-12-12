@@ -87,17 +87,32 @@ final class MpesaService
                 'Content-Type: application/json',
                 'Authorization: Bearer ' . $token,
             ],
-            CURLOPT_TIMEOUT => 30,
+            CURLOPT_CONNECTTIMEOUT => 10,
+            // Daraja's sandbox can take a while to answer; the request still
+            // counts once it arrives, so wait long enough not to lose the
+            // CheckoutRequestID of a prompt that did go out.
+            CURLOPT_TIMEOUT        => 45,
         ]);
         $response = curl_exec($ch);
         $error = curl_error($ch);
+        $errno = curl_errno($ch);
         curl_close($ch);
 
         if ($response === false) {
-            throw new RuntimeException("Could not reach M-Pesa (network error): {$error}");
+            // Never left this server: definitely not sent.
+            if (in_array($errno, [CURLE_COULDNT_RESOLVE_HOST, CURLE_COULDNT_RESOLVE_PROXY, CURLE_COULDNT_CONNECT], true)) {
+                throw new RuntimeException("Could not reach M-Pesa (network error): {$error}");
+            }
+            // Timed out or died mid-response: Safaricom may have processed it
+            // and sent the prompt anyway. The caller treats this differently.
+            throw new MpesaSendUncertain("M-Pesa did not answer after the prompt request was sent: {$error}");
         }
 
         $data = json_decode($response, true);
+
+        if (!is_array($data)) {
+            throw new MpesaSendUncertain('M-Pesa returned an unreadable response; the prompt may still have been sent.');
+        }
 
         if (empty($data['ResponseCode']) || $data['ResponseCode'] !== '0') {
             $message = $data['errorMessage'] ?? $data['ResponseDescription'] ?? 'Unknown error from M-Pesa.';
@@ -200,3 +215,11 @@ final class MpesaService
         return $digits;
     }
 }
+
+/**
+ * Thrown when the STK request was dispatched but the answer never came back
+ * (timeout, dropped connection, unreadable body). The prompt may be on the
+ * customer's phone even though we have no CheckoutRequestID to track it, so
+ * the payment row is kept pending instead of marked failed.
+ */
+final class MpesaSendUncertain extends RuntimeException {}

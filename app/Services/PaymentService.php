@@ -214,6 +214,54 @@ final class PaymentService
         return $stmt->execute([':receipt' => mb_substr($receipt, 0, 30), ':id' => $paymentId]);
     }
 
+    /**
+     * A Daraja prompt whose send response was lost: the row stayed pending
+     * with no checkout_request_id, so the callback cannot find it by id.
+     * Matches by phone + amount within the last $minutes so the money can
+     * still be attached to the right booking.
+     */
+    public function findOrphanedDarajaSend(string $phone, float $amount, int $minutes = 15): ?array
+    {
+        $stmt = $this->db->prepare(
+            "SELECT * FROM payments
+             WHERE payment_method = 'stk'
+               AND (gateway IS NULL OR gateway = '' OR gateway = 'daraja')
+               AND status = 'pending'
+               AND checkout_request_id IS NULL
+               AND phone = :phone
+               AND ABS(amount - :amount) < 0.01
+               AND created_at > (NOW() - INTERVAL :minutes MINUTE)
+             ORDER BY created_at DESC, id DESC LIMIT 1"
+        );
+        $stmt->bindValue(':phone', $phone);
+        $stmt->bindValue(':amount', $amount);
+        $stmt->bindValue(':minutes', $minutes, PDO::PARAM_INT);
+        $stmt->execute();
+        $row = $stmt->fetch();
+        return $row ?: null;
+    }
+
+    /**
+     * Exactly one untracked Daraja send in the last $minutes, or null. Used
+     * for failure callbacks, which carry no phone/amount metadata to match on.
+     */
+    public function findSingleRecentOrphanedDaraja(int $minutes = 10): ?array
+    {
+        $stmt = $this->db->prepare(
+            "SELECT * FROM payments
+             WHERE payment_method = 'stk'
+               AND (gateway IS NULL OR gateway = '' OR gateway = 'daraja')
+               AND status = 'pending'
+               AND checkout_request_id IS NULL
+               AND created_at > (NOW() - INTERVAL :minutes MINUTE)
+             ORDER BY created_at DESC, id DESC LIMIT 2"
+        );
+        $stmt->bindValue(':minutes', $minutes, PDO::PARAM_INT);
+        $stmt->execute();
+        $rows = $stmt->fetchAll();
+        return count($rows) === 1 ? $rows[0] : null;
+    }
+
     /** Pending Kopo Kopo prompts older than $minutes (for reconciliation). */
     public function stalePendingKopoKopo(int $minutes = 3, int $limit = 50): array
     {
