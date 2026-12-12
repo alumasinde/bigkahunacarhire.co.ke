@@ -262,8 +262,8 @@ final class PaymentController
                 try {
                     $qr = (new MpesaService())->stkQuery((string)$pending['checkout_request_id']);
                     if ($qr['state'] === 'completed') {
-                        if ($paymentService->markCompleted((string)$pending['checkout_request_id'], '', $qr['result_desc'] ?: 'M-Pesa payment received', $qr['raw'])) {
-                            $this->onPaymentCompleted((int)$pending['id']);
+                        if ($paymentService->applyDarajaQueryResult($pending, $qr)) {
+                            $paymentService->afterCompleted((int)$pending['id']);
                         }
                         json_response(['success' => false, 'status' => 'paid', 'message' => 'This payment has already gone through. Refresh the page to see it.'], 409);
                     }
@@ -532,12 +532,8 @@ final class PaymentController
                 $paymentService->touch((int)$payment['id']);
                 try {
                     $result = (new MpesaService())->stkQuery((string)$payment['checkout_request_id']);
-                    if ($result['state'] === 'completed') {
-                        if ($paymentService->markCompleted((string)$payment['checkout_request_id'], '', $result['result_desc'] ?: 'M-Pesa payment received', $result['raw'])) {
-                            $this->onPaymentCompleted((int)$payment['id']);
-                        }
-                    } elseif ($result['state'] === 'failed') {
-                        $paymentService->markFailed((string)$payment['checkout_request_id'], $result['result_code'] !== '' ? $result['result_code'] : 'QUERY', $result['result_desc'] ?: 'The M-Pesa prompt was not completed.', $result['raw']);
+                    if ($paymentService->applyDarajaQueryResult($payment, $result)) {
+                        $paymentService->afterCompleted((int)$payment['id']);
                     }
                 } catch (Throwable $e) {
                     error_log('[MPESA STATUS CHECK] ' . $e->getMessage());
@@ -679,26 +675,6 @@ final class PaymentController
      * Runs once, for the request that moved a payment to completed: confirms
      * a pending booking and sends the receipts.
      */
-    private function onPaymentCompleted(int $paymentId): void
-    {
-        $completedPayment = PaymentService::make()->findById($paymentId);
-        if (!$completedPayment) {
-            return;
-        }
-        $bookingService = BookingService::make();
-        $booking = $bookingService->find((int)$completedPayment['booking_id']);
-        // A deposit confirms a pending booking. A balance paid at handover
-        // never moves a booking backwards.
-        if ($booking && $booking['status'] === 'pending') {
-            $bookingService->updateStatus((int)$booking['id'], 'confirmed');
-            $booking = $bookingService->find((int)$booking['id']) ?: $booking;
-        }
-        if ($booking) {
-            NotificationService::make()->notifyPaymentReceived($booking, $completedPayment);
-            NotificationService::make()->notifyAdminPaymentReceived($booking, $completedPayment);
-        }
-    }
-
     /** Safaricom Daraja STK callback (fallback gateway). */
     public function callback(): void
     {
@@ -766,7 +742,7 @@ final class PaymentController
             }
 
             if ($paymentService->markCompleted($checkoutRequestId, $receipt, $resultDesc, $raw)) {
-                $this->onPaymentCompleted((int)$payment['id']);
+                $paymentService->afterCompleted((int)$payment['id']);
             } else {
                 // stkquery may have already confirmed this payment without a
                 // receipt number; the callback now supplies it.

@@ -1050,6 +1050,91 @@ final class AdminController
     }
 
     /**
+     * Ask Daraja for the real ending of an STK prompt and apply it: used
+     * when the callback never arrived (or an earlier check misread an
+     * interim answer) so a stuck row is fixed from the payments list
+     * instead of the database.
+     */
+    public function recheckStkPayment(int $id): void
+    {
+        Auth::requirePermission('bookings.manage');
+
+        if (!verify_csrf()) {
+            flash('error', 'Session expired.');
+            redirect('admin/payments');
+        }
+
+        $paymentService = PaymentService::make();
+        $payment = $paymentService->findById($id);
+
+        if (!$payment || ($payment['payment_method'] ?? '') !== 'stk') {
+            flash('error', 'STK payment not found.');
+            redirect('admin/payments');
+        }
+        if (empty($payment['checkout_request_id'])) {
+            flash('error', 'This prompt has no CheckoutRequestID, so M-Pesa cannot be queried for it.');
+            redirect('admin/payments');
+        }
+
+        try {
+            $result = (new MpesaService())->stkQuery((string)$payment['checkout_request_id']);
+        } catch (Throwable $e) {
+            error_log('[MPESA ADMIN RECHECK] ' . $e->getMessage());
+            flash('error', 'Could not reach M-Pesa: ' . mb_substr($e->getMessage(), 0, 200));
+            redirect('admin/payments');
+        }
+
+        if ($paymentService->applyDarajaQueryResult($payment, $result)) {
+            $paymentService->afterCompleted((int)$payment['id']);
+            AuditService::make()->log('payment.stk_rechecked', 'STK payment confirmed by M-Pesa recheck.', (int)$payment['booking_id'], 'payment', $id, ['amount' => $payment['amount']]);
+            flash('success', 'M-Pesa confirms this payment is complete; it is now marked paid.');
+        } elseif ($result['state'] === 'completed') {
+            flash('success', 'M-Pesa confirms this payment is complete.');
+        } elseif ($result['state'] === 'failed') {
+            flash('error', 'M-Pesa reports this prompt did not complete: ' . ($result['result_desc'] ?: 'no details'));
+        } else {
+            flash('success', 'M-Pesa still shows this prompt open; nothing changed.');
+        }
+        redirect('admin/payments');
+    }
+
+    /**
+     * Fill in the M-Pesa receipt number on a completed STK payment whose
+     * callback never arrived (stkquery confirms payments but carries no
+     * receipt). Only fills an empty receipt, never overwrites one.
+     */
+    public function addPaymentReceipt(int $id): void
+    {
+        Auth::requirePermission('bookings.manage');
+
+        if (!verify_csrf()) {
+            flash('error', 'Session expired.');
+            redirect('admin/payments');
+        }
+
+        $payment = PaymentService::make()->findById($id);
+        if (!$payment) {
+            flash('error', 'Payment not found.');
+            redirect('admin/payments');
+        }
+
+        $receipt = strtoupper(trim((string)($_POST['receipt'] ?? '')));
+        if (!preg_match('/^[A-Z0-9]{6,30}$/', $receipt)) {
+            flash('error', 'Enter the M-Pesa receipt code from the confirmation SMS, e.g. SLX1AB2C3D.');
+            redirect('admin/payments');
+        }
+
+        if (!PaymentService::make()->backfillReceipt($id, $receipt)) {
+            flash('error', 'Receipt could not be saved; it only fills a completed payment that has none yet.');
+            redirect('admin/payments');
+        }
+
+        AuditService::make()->log('payment.receipt_added', 'M-Pesa receipt number recorded manually.', (int)$payment['booking_id'], 'payment', $id, ['receipt' => $receipt]);
+        flash('success', 'Receipt number ' . $receipt . ' saved.');
+        redirect('admin/payments');
+    }
+
+    /**
      * Push a booking's return date later — the customer wants to keep the
      * car longer. Blocks the change if it would run into the next booking
      * for that car (respecting the same turnaround buffer used at booking

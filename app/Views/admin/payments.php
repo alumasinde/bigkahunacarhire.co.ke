@@ -75,6 +75,9 @@
                 : 'Payment');
             [$gatewayLabel, , $refValue] = payment_method_info($p);
             $needsVerify = $isManual && $p['status'] === 'pending' && !empty($p['mpesa_receipt_number']);
+            $isStk = ($p['payment_method'] ?? '') === 'stk';
+            $canRecheck = $isStk && in_array($p['status'], ['pending', 'failed'], true) && !empty($p['checkout_request_id']);
+            $missingReceipt = $isStk && $p['status'] === 'completed' && trim((string)($p['mpesa_receipt_number'] ?? '')) === '';
           ?>
           <tr data-scope="payment-row">
             <td><strong><?= e($p['booking_ref']) ?></strong><br><small><?= e($p['car_name']) ?></small></td>
@@ -93,6 +96,19 @@
                 <a href="<?= base_url('admin/bookings/' . (int)$p['booking_id']) ?>" class="btn btn-outline btn-sm">Booking</a>
                 <?php if ($p['status'] === 'completed'): ?>
                   <a href="<?= base_url('admin/payments/' . (int)$p['id'] . '/receipt') ?>" target="_blank" class="btn btn-outline btn-sm"><i class="fa-solid fa-receipt"></i></a>
+                <?php endif; ?>
+                <?php if ($canRecheck && Auth::can('bookings.manage')): ?>
+                  <form action="<?= base_url('admin/payments/' . (int)$p['id'] . '/recheck-stk') ?>" method="post" style="display:inline;">
+                    <?= csrf_field() ?>
+                    <button class="btn btn-outline btn-sm" type="submit" title="Ask M-Pesa for the real result of this prompt"><i class="fa-solid fa-rotate"></i> Recheck</button>
+                  </form>
+                <?php endif; ?>
+                <?php if ($missingReceipt && Auth::can('bookings.manage')): ?>
+                  <form action="<?= base_url('admin/payments/' . (int)$p['id'] . '/receipt-note') ?>" method="post" style="display:inline-flex;gap:4px;align-items:center;">
+                    <?= csrf_field() ?>
+                    <input type="text" name="receipt" placeholder="Receipt no." maxlength="30" style="width:96px;font-size:.72rem;padding:.3rem .45rem;" required>
+                    <button class="btn btn-outline btn-sm" type="submit" title="Record the receipt code from the M-Pesa SMS"><i class="fa-solid fa-plus"></i></button>
+                  </form>
                 <?php endif; ?>
                 <?php if ($needsVerify && Auth::can('bookings.manage')): ?>
                   <div style="display:flex;gap:6px;flex-wrap:wrap;" data-role="payment-actions">

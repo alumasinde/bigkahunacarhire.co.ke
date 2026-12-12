@@ -549,4 +549,74 @@ final class PaymentService
         ]);
         return $stmt->rowCount() > 0;
     }
+
+    /**
+     * Apply a Daraja stkquery answer to a payment row. Returns true only
+     * when the row moved to completed so callers run afterCompleted()
+     * exactly once. Shared by the status poller, the admin recheck and
+     * bin/reconcile-stk.php.
+     */
+    public function applyDarajaQueryResult(array $payment, array $result): bool
+    {
+        $checkoutId = (string)($payment['checkout_request_id'] ?? '');
+        if ($checkoutId === '') {
+            return false;
+        }
+        if ($result['state'] === 'completed') {
+            return $this->markCompleted($checkoutId, '', $result['result_desc'] ?: 'M-Pesa payment received', $result['raw']);
+        }
+        if ($result['state'] === 'failed') {
+            $this->markFailed($checkoutId, $result['result_code'] !== '' ? $result['result_code'] : 'QUERY', $result['result_desc'] ?: 'The M-Pesa prompt was not completed.', $result['raw']);
+        }
+        return false;
+    }
+
+    /**
+     * Side effects of a payment reaching 'completed': confirm a pending
+     * booking and send the customer/admin notifications. Shared by the
+     * callback, the status poller, the admin recheck and the reconcile
+     * sweep so every path confirms a payment the same way.
+     */
+    public function afterCompleted(int $paymentId): void
+    {
+        $completedPayment = $this->findById($paymentId);
+        if (!$completedPayment) {
+            return;
+        }
+        $bookingService = BookingService::make();
+        $booking = $bookingService->find((int)$completedPayment['booking_id']);
+        // A deposit confirms a pending booking. A balance paid at handover
+        // never moves a booking backwards.
+        if ($booking && $booking['status'] === 'pending') {
+            $bookingService->updateStatus((int)$booking['id'], 'confirmed');
+            $booking = $bookingService->find((int)$booking['id']) ?: $booking;
+        }
+        if ($booking) {
+            NotificationService::make()->notifyPaymentReceived($booking, $completedPayment);
+            NotificationService::make()->notifyAdminPaymentReceived($booking, $completedPayment);
+        }
+    }
+
+    /**
+     * Daraja prompts that still need a real ending: open pending ones and
+     * rows falsely failed by an interim "still processing" answer. Swept
+     * by bin/reconcile-stk.php so stuck rows heal even when nobody polls.
+     */
+    public function reconcilableDaraja(int $minutes = 120, int $limit = 100): array
+    {
+        $stmt = $this->db->prepare(
+            "SELECT * FROM payments
+             WHERE payment_method = 'stk'
+               AND (gateway IS NULL OR gateway = '' OR gateway = 'daraja')
+               AND checkout_request_id IS NOT NULL
+               AND (status = 'pending'
+                    OR (status = 'failed' AND result_desc REGEXP 'still|processing|pending'))
+               AND created_at > (NOW() - INTERVAL :minutes MINUTE)
+             ORDER BY created_at ASC LIMIT :lim"
+        );
+        $stmt->bindValue(':minutes', $minutes, PDO::PARAM_INT);
+        $stmt->bindValue(':lim', $limit, PDO::PARAM_INT);
+        $stmt->execute();
+        return $stmt->fetchAll();
+    }
 }
