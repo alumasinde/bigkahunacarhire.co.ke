@@ -619,4 +619,26 @@ final class PaymentService
         $stmt->execute();
         return $stmt->fetchAll();
     }
+
+    /**
+     * A pending Daraja prompt older than $minutes is dead: M-Pesa prompts
+     * live about a minute and stkquery would have given a real ending by
+     * then, so no payment can still complete it. Failing it honestly stops
+     * endless re-queries and lets the customer safely try again.
+     */
+    public function expireStaleDarajaPending(int $minutes = 20): int
+    {
+        $stmt = $this->db->prepare(
+            "UPDATE payments SET status = 'failed', result_code = 'EXPIRED',
+                result_desc = 'The M-Pesa prompt expired before the payment was confirmed.'
+             WHERE payment_method = 'stk'
+               AND (gateway IS NULL OR gateway = '' OR gateway = 'daraja')
+               AND status = 'pending'
+               AND checkout_request_id IS NOT NULL
+               AND created_at < (NOW() - INTERVAL :minutes MINUTE)"
+        );
+        $stmt->bindValue(':minutes', $minutes, PDO::PARAM_INT);
+        $stmt->execute();
+        return $stmt->rowCount();
+    }
 }

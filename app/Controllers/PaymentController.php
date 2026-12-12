@@ -84,7 +84,8 @@ final class PaymentController
     {
         return ($payment['status'] ?? '') === 'failed'
             && !empty($payment['checkout_request_id'])
-            && preg_match('/still|processing|pending/i', (string)($payment['result_desc'] ?? '')) === 1;
+            && preg_match('/still|processing|pending/i', (string)($payment['result_desc'] ?? '')) === 1
+            && (time() - strtotime((string)($payment['created_at'] ?? 'now'))) < self::DARAJA_PROMPT_TTL;
     }
 
     /** Daraja keys present and not the .env.example placeholders. */
@@ -151,6 +152,8 @@ final class PaymentController
 
     /** Seconds before the customer may ask for a second PIN prompt. */
     private const PROMPT_COOLDOWN = 90;
+    /** A Daraja prompt older than this is dead: prompts live ~1 minute. */
+    private const DARAJA_PROMPT_TTL = 1200;
 
     /**
      * Customer asks for the M-Pesa PIN prompt on their phone (deposit or
@@ -251,14 +254,16 @@ final class PaymentController
             // still open on the phone, hand it back instead of sending a
             // second one that could double-charge the customer.
             $pending = $paymentService->latestPendingDarajaForBooking($bookingId);
+            $pendingAge = $pending ? time() - strtotime((string)$pending['created_at']) : 0;
             $openPrompt = $pending
                 && $pending['status'] === 'pending'
-                && (time() - strtotime((string)$pending['created_at'])) < self::PROMPT_COOLDOWN;
-            if ($pending && !$openPrompt && $this->isInterimDarajaFailure($pending) && $this->darajaCredentialsUsable()) {
-                // The row was falsely failed by an interim stkquery answer.
-                // Ask Daraja for the real ending before charging again:
-                // completed means the money already arrived, pending means
-                // the prompt is still open and should be resumed, not re-sent.
+                && $pendingAge < self::PROMPT_COOLDOWN;
+            if ($pending && !$openPrompt && !empty($pending['checkout_request_id']) && $this->darajaCredentialsUsable()) {
+                // A row left by an earlier prompt (stale pending, or falsely
+                // failed by an interim answer). Ask Daraja for the real
+                // ending before charging again: completed means the money
+                // already arrived; pending within the prompt's lifetime
+                // means resume it, never send a second one.
                 try {
                     $qr = (new MpesaService())->stkQuery((string)$pending['checkout_request_id']);
                     if ($qr['state'] === 'completed') {
@@ -267,7 +272,7 @@ final class PaymentController
                         }
                         json_response(['success' => false, 'status' => 'paid', 'message' => 'This payment has already gone through. Refresh the page to see it.'], 409);
                     }
-                    $openPrompt = $qr['state'] === 'pending';
+                    $openPrompt = $qr['state'] === 'pending' && $pendingAge < self::DARAJA_PROMPT_TTL;
                 } catch (Throwable $e) {
                     error_log('[MPESA STK RECHECK] ' . $e->getMessage());
                 }
@@ -525,6 +530,12 @@ final class PaymentController
                     $paymentService->markRequestFailed((int)$payment['id'], 'Prompt delivery could not be confirmed');
                     $payment = $paymentService->findById((int)$payment['id']) ?: $payment;
                 }
+            } elseif ($age > self::DARAJA_PROMPT_TTL && $payment['status'] === 'pending') {
+                // A prompt this old can never complete (they live about a
+                // minute) yet Daraja never finalized it. Fail it honestly
+                // instead of waiting on a zombie forever.
+                $paymentService->expireStaleDarajaPending();
+                $payment = $paymentService->findByCheckoutId((string)$payment['checkout_request_id']) ?: $payment;
             } elseif ($age >= 6 && $sinceCheck >= 5 && $this->darajaCredentialsUsable()) {
                 // Daraja equivalent of the Kopo Kopo re-check: ask stkquery,
                 // so a payment still confirms when the callback cannot reach

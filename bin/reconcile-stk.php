@@ -46,6 +46,13 @@ foreach (array_slice($argv, 1) as $arg) {
 
 $paymentService = PaymentService::make();
 $mpesa = new MpesaService();
+
+// Prompts this old can never complete; fail them instead of querying forever.
+$expired = $paymentService->expireStaleDarajaPending(20);
+if ($expired > 0) {
+    echo "EXPIRED {$expired} stale pending payment(s)\n";
+}
+
 $rows = $paymentService->reconcilableDaraja($minutes, $limit);
 
 echo 'STK reconcile — ' . count($rows) . " payment(s) to check\n";
