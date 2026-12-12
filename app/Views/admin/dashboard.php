@@ -3,10 +3,10 @@
 <?php
 $goLiveIssues=[];
 if(APP_ENV==='production' && setting('mpesa','stk_enabled','0')==='1' && MPESA_ENV!=='production') $goLiveIssues[]='M-Pesa is still in <strong>sandbox</strong> mode while the site is live in production.';
-// Customers can pay with the automatic M-Pesa prompt (Kopo Kopo) or with
-// Manual M-Pesa (Till/Paybill + code verified by staff). Either one is enough.
+// Customers can pay with the automatic M-Pesa prompt (Kopo Kopo or Daraja
+// STK) or with Manual M-Pesa (Till/Paybill + code verified by staff).
 $k2Ready = KopoKopoService::configured();
-if(APP_ENV==='production' && !$k2Ready && !PaymentController::manualAvailable()) $goLiveIssues[]='Customers cannot pay on the website yet: set up <strong>Manual M-Pesa</strong> (your Till/Paybill number) in <a href="'.e(base_url('admin/settings#payments')).'">Settings → Payments</a>, or add the KOPOKOPO_* keys to .env for automatic M-Pesa prompts.';
+if(APP_ENV==='production' && !PaymentController::promptAvailable() && !PaymentController::manualAvailable()) $goLiveIssues[]='Customers cannot pay on the website yet: set up <strong>Manual M-Pesa</strong> (your Till/Paybill number) in <a href="'.e(base_url('admin/settings#payments')).'">Settings → Payments</a>, or add the KOPOKOPO_* or MPESA_* keys to .env for automatic M-Pesa prompts.';
 elseif(APP_ENV==='production' && $k2Ready && KopoKopoService::isSandbox()) $goLiveIssues[]='Kopo Kopo is still on the <strong>sandbox</strong> while the site is live. Set KOPOKOPO_ENV=production, KOPOKOPO_BASE_URL and your live keys before accepting real payments.';
 if(str_contains(setting('general','phone_primary'),'000 000')) $goLiveIssues[]='The primary phone number is still a placeholder — update it under Settings → General.';
 if(analytics_config()===null) $goLiveIssues[]='Google Analytics is not enabled yet (Settings → Google Analytics).';

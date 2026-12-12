@@ -10,11 +10,28 @@ final class PaymentController
         return $token !== null && $token !== '' && BookingService::make()->verifyPublicTokenForBooking((int)$booking['id'], $token);
     }
 
-    /** Safaricom Daraja STK Push: only used when Kopo Kopo is not set up. */
-    /** Kopo Kopo first; Daraja only if Kopo Kopo is not configured. */
+    /**
+     * Which gateway sends the M-Pesa PIN prompt: 'kopokopo', 'daraja' or null
+     * when neither is usable. The admin picks under Settings > Payments;
+     * 'auto' prefers Kopo Kopo and falls back to Daraja when Kopo Kopo is
+     * not configured (the original behaviour).
+     */
+    private function promptProvider(): ?string
+    {
+        $kopoKopo = KopoKopoService::enabled();
+        $daraja = $this->stkAvailable();
+
+        return match (setting('payments', 'stk_provider', 'auto')) {
+            'kopokopo' => $kopoKopo ? 'kopokopo' : null,
+            'daraja'   => $daraja ? 'daraja' : null,
+            default    => $kopoKopo ? 'kopokopo' : ($daraja ? 'daraja' : null),
+        };
+    }
+
+    /** An M-Pesa PIN prompt can be sent through at least one gateway. */
     public static function promptAvailable(): bool
     {
-        return KopoKopoService::enabled() || (new self())->stkAvailable();
+        return (new self())->promptProvider() !== null;
     }
 
     /**
@@ -49,14 +66,27 @@ final class PaymentController
         ];
     }
 
+    /** A prompt payment sent through Safaricom Daraja (not Kopo Kopo/manual). */
+    private function isDarajaPrompt(array $payment): bool
+    {
+        return ($payment['payment_method'] ?? '') === 'stk'
+            && in_array((string)($payment['gateway'] ?? ''), ['', 'daraja'], true);
+    }
+
+    /** Daraja keys present and not the .env.example placeholders. */
+    private function darajaCredentialsUsable(): bool
+    {
+        return !in_array(MPESA_CONSUMER_KEY, ['', 'your_daraja_consumer_key'], true)
+            && !in_array(MPESA_CONSUMER_SECRET, ['', 'your_daraja_consumer_secret'], true)
+            && !in_array(MPESA_PASSKEY, ['', 'your_daraja_lipa_na_mpesa_online_passkey'], true)
+            && MPESA_SHORTCODE !== '';
+    }
+
     private function stkAvailable(): bool
     {
         return setting('mpesa', 'enabled', '1') === '1'
             && setting('mpesa', 'stk_enabled', '1') === '1'
-            && MPESA_CONSUMER_KEY !== ''
-            && MPESA_CONSUMER_SECRET !== ''
-            && MPESA_PASSKEY !== ''
-            && MPESA_SHORTCODE !== '';
+            && $this->darajaCredentialsUsable();
     }
 
     /**
@@ -200,9 +230,25 @@ final class PaymentController
         $amount = (float)max(1, (int)ceil($dueAmount - 0.009));
         $paymentService = PaymentService::make();
         $description = $purpose === 'balance' ? 'Car hire balance payment' : 'Car hire deposit';
+        $provider = $this->promptProvider();
 
-        if (!KopoKopoService::enabled()) {
-            $paymentId = $paymentService->create($bookingId, $normalized, $amount, 'stk', null, $purpose);
+        if ($provider === 'daraja') {
+            // Same one-prompt-at-a-time rule as Kopo Kopo: while a prompt is
+            // still open on the phone, hand it back instead of sending a
+            // second one that could double-charge the customer.
+            $pending = $paymentService->latestPendingDarajaForBooking($bookingId);
+            if ($pending && !empty($pending['checkout_request_id'])
+                && (time() - strtotime((string)$pending['created_at'])) < self::PROMPT_COOLDOWN) {
+                json_response([
+                    'success' => true,
+                    'resumed' => true,
+                    'payment_id' => (int)$pending['id'],
+                    'checkout_request_id' => (string)$pending['checkout_request_id'],
+                    'message' => 'A payment prompt was already sent to ' . $this->maskPhone((string)$pending['phone']) . '. Check the phone and enter your M-Pesa PIN.',
+                ]);
+            }
+
+            $paymentId = $paymentService->create($bookingId, $normalized, $amount, 'stk', null, $purpose, 'daraja');
             try {
                 $result = (new MpesaService())->stkPush(
                     $normalized,
@@ -401,6 +447,28 @@ final class PaymentController
                 }
                 $payment = $paymentService->findByCheckoutId($checkoutRequestId) ?: $payment;
             }
+        } elseif ($payment['status'] === 'pending' && $this->isDarajaPrompt($payment) && $this->darajaCredentialsUsable()) {
+            // Daraja equivalent of the Kopo Kopo re-check: ask stkquery, so a
+            // payment still confirms when the callback cannot reach us (local
+            // testing, firewall, slow Safaricom retry).
+            $age = time() - strtotime((string)$payment['created_at']);
+            $sinceCheck = time() - strtotime((string)($payment['updated_at'] ?? $payment['created_at']));
+            if ($age >= 10 && $sinceCheck >= 8 && !empty($payment['checkout_request_id'])) {
+                $paymentService->touch((int)$payment['id']);
+                try {
+                    $result = (new MpesaService())->stkQuery((string)$payment['checkout_request_id']);
+                    if ($result['state'] === 'completed') {
+                        if ($paymentService->markCompleted($checkoutRequestId, '', $result['result_desc'] ?: 'M-Pesa payment received', $result['raw'])) {
+                            $this->onPaymentCompleted((int)$payment['id']);
+                        }
+                    } elseif ($result['state'] === 'failed') {
+                        $paymentService->markFailed($checkoutRequestId, $result['result_code'] !== '' ? $result['result_code'] : 'QUERY', $result['result_desc'] ?: 'The M-Pesa prompt was not completed.', $result['raw']);
+                    }
+                } catch (Throwable $e) {
+                    error_log('[MPESA STATUS CHECK] ' . $e->getMessage());
+                }
+                $payment = $paymentService->findByCheckoutId($checkoutRequestId) ?: $payment;
+            }
         }
 
         $paid = $paymentService->completedTotalForBooking((int)$payment['booking_id']);
@@ -593,6 +661,10 @@ final class PaymentController
 
             if ($paymentService->markCompleted($checkoutRequestId, $receipt, $resultDesc, $raw)) {
                 $this->onPaymentCompleted((int)$payment['id']);
+            } else {
+                // stkquery may have already confirmed this payment without a
+                // receipt number; the callback now supplies it.
+                $paymentService->backfillReceipt((int)$payment['id'], $receipt);
             }
         } else {
             $paymentService->markFailed($checkoutRequestId, $resultCode, $resultDesc, $raw);

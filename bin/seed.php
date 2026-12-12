@@ -135,6 +135,7 @@ $settings = [
     ['payments', 'enabled', '1'],
     ['payments', 'deposit_percentage', '30'],
     ['payments', 'checkout_description', 'Pay with M-Pesa: we send a payment prompt to your phone and you enter your M-Pesa PIN to confirm.'],
+    ['payments', 'stk_provider', 'auto'],
 
     ['mpesa', 'enabled', '0'],
     ['mpesa', 'stk_enabled', '0'],

@@ -323,10 +323,11 @@ $pxId = setting('meta_pixel', 'pixel_id');
 </div>
 
 <div data-settings-tab="payments" class="card payment-settings-card">
-  <div class="card-header"><h2>M-Pesa Payments (Kopo Kopo)</h2></div>
+  <div class="card-header"><h2>M-Pesa Payments (STK prompt)</h2></div>
   <p style="color:var(--color-text-faint);font-size:0.85rem;margin-bottom:16px;">
-    Customers type their phone number, get an M-Pesa prompt and enter their PIN. Money goes to your
-    Kopo Kopo till and the booking is confirmed automatically. The Kopo Kopo keys stay on the server in <code>.env</code>.
+    Customers type their phone number, get an M-Pesa prompt and enter their PIN. The booking is confirmed
+    automatically. The prompt can go through Kopo Kopo (money lands on your Kopo Kopo till) or straight
+    through Safaricom Daraja (your own Paybill/Till). All keys stay on the server in <code>.env</code>.
   </p>
 
   <?php
@@ -371,12 +372,66 @@ $pxId = setting('meta_pixel', 'pixel_id');
       </div>
     </div>
 
+    <?php $stkProvider = setting('payments','stk_provider','auto'); ?>
+    <div class="form-group">
+      <label for="payments-provider">Send M-Pesa prompts through</label>
+      <select id="payments-provider" name="settings[stk_provider]">
+        <option value="auto" <?= $stkProvider === 'auto' ? 'selected' : '' ?>>Automatic (Kopo Kopo if set up, otherwise Daraja)</option>
+        <option value="kopokopo" <?= $stkProvider === 'kopokopo' ? 'selected' : '' ?>>Kopo Kopo only</option>
+        <option value="daraja" <?= $stkProvider === 'daraja' ? 'selected' : '' ?>>Safaricom Daraja (STK) only</option>
+      </select>
+      <small style="color:var(--color-text-faint);">Both gateways produce the same M-Pesa PIN prompt on the customer's phone. Pick the one your credentials are for; Automatic uses Kopo Kopo when it is set up and falls back to Daraja.</small>
+    </div>
+
     <div class="form-group">
       <label for="payments-description">Text shown above the payment box</label>
       <textarea id="payments-description" name="settings[checkout_description]" rows="3" maxlength="300"><?= e(setting('payments','checkout_description','Pay with M-Pesa: we send a payment prompt to your phone and you enter your M-Pesa PIN to confirm.')) ?></textarea>
     </div>
 
     <button type="submit" class="btn btn-primary"><i class="fa-solid fa-floppy-disk"></i> Save Payment Settings</button>
+  </form>
+
+  <hr style="margin:28px 0;border:0;border-top:1px solid var(--color-border, #e2e1dc);">
+  <h3 style="margin:0 0 6px;">Safaricom Daraja (direct STK Push)</h3>
+  <?php
+    $mpesaChecks = [
+        'MPESA_CONSUMER_KEY' => MPESA_CONSUMER_KEY !== '' && MPESA_CONSUMER_KEY !== 'your_daraja_consumer_key',
+        'MPESA_CONSUMER_SECRET' => MPESA_CONSUMER_SECRET !== '' && MPESA_CONSUMER_SECRET !== 'your_daraja_consumer_secret',
+        'MPESA_SHORTCODE' => MPESA_SHORTCODE !== '',
+        'MPESA_PASSKEY' => MPESA_PASSKEY !== '' && MPESA_PASSKEY !== 'your_daraja_lipa_na_mpesa_online_passkey',
+    ];
+    $darajaReady = !in_array(false, $mpesaChecks, true);
+    $darajaOn = setting('mpesa','stk_enabled','0') === '1';
+    $darajaCallback = MPESA_CALLBACK_URL !== '' ? MPESA_CALLBACK_URL : base_url('mpesa/callback');
+  ?>
+  <div class="settings-security-note">
+    <i class="fa-solid <?= $darajaReady ? 'fa-circle-check' : 'fa-triangle-exclamation' ?>"></i>
+    <span>
+      <strong><?= $darajaReady ? 'Daraja credentials are set' : 'Daraja is not set up yet' ?></strong>
+      (<?= MPESA_ENV === 'production' ? 'live' : 'sandbox: test payments only' ?>).
+      <?php foreach ($mpesaChecks as $name => $ok): ?>
+        <code><?= $name ?></code> <?= $ok ? 'set' : '<strong>missing</strong>' ?>;
+      <?php endforeach; ?>
+      callback URL: <code><?= e($darajaCallback) ?></code>
+      <?php if (!str_starts_with($darajaCallback, 'https://')): ?>
+        <strong>Daraja needs a public https callback; on this address payments stay pending until the status check catches up.</strong>
+      <?php endif; ?>
+    </span>
+  </div>
+  <form action="<?= base_url('admin/settings/save') ?>" method="post">
+    <?= csrf_field() ?>
+    <input type="hidden" name="group" value="mpesa">
+    <div class="form-row">
+      <div class="form-group">
+        <label for="mpesa-stk-enabled">Daraja STK prompts</label>
+        <select id="mpesa-stk-enabled" name="settings[stk_enabled]">
+          <option value="1" <?= $darajaOn ? 'selected' : '' ?>>Enabled</option>
+          <option value="0" <?= !$darajaOn ? 'selected' : '' ?>>Disabled</option>
+        </select>
+        <small style="color:var(--color-text-faint);">Direct Safaricom prompts to your own shortcode. Only used when "Send prompts through" above is Daraja (or Automatic without Kopo Kopo keys).</small>
+      </div>
+    </div>
+    <button type="submit" class="btn btn-primary"><i class="fa-solid fa-floppy-disk"></i> Save Daraja STK</button>
   </form>
 
   <?php $manualReady = PaymentController::manualAvailable(); $manualType = setting('mpesa', 'manual_type', 'phone'); $manualNumber = setting('mpesa', 'manual_recipient_phone', ''); ?>

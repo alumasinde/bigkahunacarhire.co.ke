@@ -62,9 +62,11 @@ if (!KopoKopoService::configured()) {
     }
 }
 
-// --- M-Pesa Daraja (fallback, only if switched on) -------------------
-if (setting('mpesa', 'stk_enabled', '0') !== '1' || setting('mpesa', 'enabled', '0') !== '1') {
-    echo "SKIP  M-Pesa Daraja: switched off (Kopo Kopo is used instead)\n";
+// --- M-Pesa Daraja (used when selected as the prompt provider) --------
+if (setting('payments', 'stk_provider', 'auto') === 'kopokopo') {
+    echo "SKIP  M-Pesa Daraja: prompt provider is set to Kopo Kopo only\n";
+} elseif (setting('mpesa', 'stk_enabled', '0') !== '1' || setting('mpesa', 'enabled', '0') !== '1') {
+    echo "SKIP  M-Pesa Daraja: switched off in Settings > Payments\n";
 } elseif (MPESA_CONSUMER_KEY === '' || MPESA_CONSUMER_SECRET === '') {
     echo "SKIP  M-Pesa: consumer key/secret not configured\n";
 } elseif (MPESA_ENV === 'production' && !$force) {

@@ -1813,13 +1813,32 @@ final class AdminController
             $values = $clean;
         }
         if ($group === 'payments') {
+            $provider = (string)($values['stk_provider'] ?? 'auto');
+            if (!in_array($provider, ['auto', 'kopokopo', 'daraja'], true)) {
+                $provider = 'auto';
+            }
             $values = [
                 'enabled' => ($values['enabled'] ?? '0') === '1' ? '1' : '0',
                 'deposit_percentage' => (string) max(1, min(100, (int) ($values['deposit_percentage'] ?? 30))),
                 'checkout_description' => mb_substr(trim((string) ($values['checkout_description'] ?? '')), 0, 300),
+                'stk_provider' => $provider,
             ];
-            if ($values['enabled'] === '1' && !KopoKopoService::configured()) {
-                $warning = 'Saved, but M-Pesa prompts will not work yet: add the KOPOKOPO_* keys to .env.';
+            if ($values['enabled'] === '1') {
+                $darajaReady = MPESA_CONSUMER_KEY !== '' && MPESA_CONSUMER_SECRET !== ''
+                    && MPESA_PASSKEY !== '' && MPESA_SHORTCODE !== '';
+                $k2Ready = KopoKopoService::configured();
+                $works = match ($provider) {
+                    'kopokopo' => $k2Ready,
+                    'daraja'   => $darajaReady,
+                    default    => $k2Ready || $darajaReady,
+                };
+                if (!$works) {
+                    $warning = match ($provider) {
+                        'kopokopo' => 'Saved, but M-Pesa prompts will not work yet: add the KOPOKOPO_* keys to .env.',
+                        'daraja'   => 'Saved, but M-Pesa prompts will not work yet: add the MPESA_* Daraja keys to .env.',
+                        default    => 'Saved, but M-Pesa prompts will not work yet: add the KOPOKOPO_* keys or the MPESA_* Daraja keys to .env.',
+                    };
+                }
             }
         }
         if ($group === 'seo' && isset($values['google_site_verification'])) {
@@ -1830,29 +1849,46 @@ final class AdminController
             $values['google_site_verification'] = preg_replace('/[^A-Za-z0-9_\-]/', '', $gsv) ?? '';
         }
         if ($group === 'mpesa') {
-            $type = (string)($values['manual_type'] ?? 'phone');
-            if (!in_array($type, ['till', 'paybill', 'phone'], true)) $type = 'phone';
-            $number = preg_replace('/\D+/', '', (string)($values['manual_recipient_phone'] ?? '')) ?? '';
-            if ($type === 'phone' && $number !== '') {
-                $number = (new MpesaService())->normalizePhone($number);
-                if (!preg_match('/^254(?:7|1)\d{8}$/', $number)) {
-                    flash('error', 'Enter a valid Safaricom phone number, e.g. 0712345678.');
+            $clean = [];
+            // The Daraja STK form posts only stk_enabled; turning it on flips
+            // both gates the runtime checks (mpesa.enabled + mpesa.stk_enabled).
+            if (isset($values['stk_enabled'])) {
+                $on = $values['stk_enabled'] === '1' ? '1' : '0';
+                $clean['enabled'] = $on;
+                $clean['stk_enabled'] = $on;
+                if ($on === '1' && (MPESA_CONSUMER_KEY === '' || MPESA_CONSUMER_SECRET === ''
+                    || MPESA_PASSKEY === '' || MPESA_SHORTCODE === '')) {
+                    $warning = 'Saved, but the Daraja STK prompt stays hidden until MPESA_CONSUMER_KEY, MPESA_CONSUMER_SECRET, MPESA_SHORTCODE and MPESA_PASSKEY are set in .env.';
+                }
+            }
+            // The manual form posts manual_type; skip it entirely for the
+            // Daraja form so saving one never resets the other.
+            if (isset($values['manual_type'])) {
+                $type = (string)$values['manual_type'];
+                if (!in_array($type, ['till', 'paybill', 'phone'], true)) $type = 'phone';
+                $number = preg_replace('/\D+/', '', (string)($values['manual_recipient_phone'] ?? '')) ?? '';
+                if ($type === 'phone' && $number !== '') {
+                    $number = (new MpesaService())->normalizePhone($number);
+                    if (!preg_match('/^254(?:7|1)\d{8}$/', $number)) {
+                        flash('error', 'Enter a valid Safaricom phone number, e.g. 0712345678.');
+                        redirect('admin/settings#payments');
+                    }
+                } elseif ($number !== '' && !preg_match('/^\d{5,7}$/', $number)) {
+                    flash('error', 'Till and Paybill numbers are 5 to 7 digits.');
                     redirect('admin/settings#payments');
                 }
-            } elseif ($number !== '' && !preg_match('/^\d{5,7}$/', $number)) {
-                flash('error', 'Till and Paybill numbers are 5 to 7 digits.');
-                redirect('admin/settings#payments');
+                $clean += [
+                    'manual_enabled' => ($values['manual_enabled'] ?? '0') === '1' ? '1' : '0',
+                    'manual_type' => $type,
+                    'manual_recipient_phone' => $number,
+                    'manual_account' => mb_substr(preg_replace('/[^A-Za-z0-9 -]/', '', (string)($values['manual_account'] ?? '')) ?? '', 0, 20),
+                    'manual_recipient_name' => mb_substr(trim(strip_tags((string)($values['manual_recipient_name'] ?? ''))), 0, 80),
+                ];
+                if ($clean['manual_enabled'] === '1' && $number === '') {
+                    $warning = 'Saved, but manual M-Pesa stays hidden until you add your Till, Paybill or phone number.';
+                }
             }
-            $values = [
-                'manual_enabled' => ($values['manual_enabled'] ?? '0') === '1' ? '1' : '0',
-                'manual_type' => $type,
-                'manual_recipient_phone' => $number,
-                'manual_account' => mb_substr(preg_replace('/[^A-Za-z0-9 -]/', '', (string)($values['manual_account'] ?? '')) ?? '', 0, 20),
-                'manual_recipient_name' => mb_substr(trim(strip_tags((string)($values['manual_recipient_name'] ?? ''))), 0, 80),
-            ];
-            if ($values['manual_enabled'] === '1' && $number === '') {
-                $warning = 'Saved, but manual M-Pesa stays hidden until you add your Till, Paybill or phone number.';
-            }
+            $values = $clean;
         }
         if ($group === 'booking') {
             $values = [

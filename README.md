@@ -173,24 +173,28 @@ result. A successful payment auto-confirms the booking.
    MPESA_PASSKEY=...
    MPESA_CALLBACK_URL=          # leave blank to auto-use {APP_URL}/mpesa/callback
    ```
-3. In **Admin → Settings → M-Pesa Settings**, set the deposit percentage,
-   the paybill/till number shown to customers, and the account reference
-   prefix. These are business-facing display values only — real API
-   credentials always live in `.env`.
-4. Your `MPESA_CALLBACK_URL` (or `{APP_URL}/mpesa/callback` by default) must
-   be a **public HTTPS URL** Safaricom's servers can reach — this won't work
-   on `localhost` or a private IP. For local development, tunnel it with
-   ngrok or similar and set `MPESA_CALLBACK_URL` to the tunnel URL.
+3. In **Admin → Settings → Payments**, enable **Daraja STK prompts** and
+   choose **Send M-Pesa prompts through → Safaricom Daraja** (or leave it on
+   Automatic, which uses Daraja whenever Kopo Kopo is not configured).
+4. Your `MPESA_CALLBACK_URL` (or `{APP_URL}/mpesa/callback` by default)
+   should be a **public HTTPS URL** Safaricom's servers can reach. If it is
+   not reachable (localhost, private IP, firewall), payments still confirm:
+   the status endpoint asks Daraja's `stkpushquery` while the page polls.
+   For local development you can tunnel it with ngrok and set
+   `MPESA_CALLBACK_URL` to the tunnel URL, but it is no longer required.
 
 **How it works:**
 
-- `app/Services/MpesaService.php` — OAuth token + STK Push request to Daraja.
+- `app/Services/MpesaService.php` — OAuth token, STK Push request, and
+  `stkQuery` (stkpushquery) status re-check against Daraja.
 - `app/Services/PaymentService.php` — reads/writes the `payments` table.
 - `app/Controllers/PaymentController.php`:
   - `POST /book/{id}/pay` — customer submits their phone number, an STK Push
     prompt is sent, a `pending` row is created in `payments`.
   - `GET /payments/{checkoutId}/status` — polled by the confirmation page
-    every few seconds while the customer completes the prompt.
+    every few seconds while the customer completes the prompt; while a
+    Daraja payment is pending it also calls `stkpushquery` so the result
+    lands even if the callback never arrives.
   - `POST /mpesa/callback` — the public webhook Safaricom calls with the
     final result. Marks the payment `completed`/`failed` and, on success,
     automatically sets the booking's status to `confirmed`.

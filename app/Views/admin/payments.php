@@ -35,6 +35,7 @@
       <select id="gateway" name="gateway">
         <option value="">All gateways</option>
         <option value="kopokopo" <?= $filters['gateway'] === 'kopokopo' ? 'selected' : '' ?>>M-Pesa (Kopo Kopo)</option>
+        <option value="stk" <?= $filters['gateway'] === 'stk' ? 'selected' : '' ?>>M-Pesa STK (Daraja)</option>
         <option value="manual" <?= $filters['gateway'] === 'manual' ? 'selected' : '' ?>>Manual M-Pesa</option>
         <option value="paystack" <?= $filters['gateway'] === 'paystack' ? 'selected' : '' ?>>Paystack (old)</option>
       </select>

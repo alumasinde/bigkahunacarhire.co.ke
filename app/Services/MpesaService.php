@@ -112,6 +112,77 @@ final class MpesaService
     }
 
     /**
+     * Ask Daraja how an STK Push ended. Used by the status endpoint when the
+     * callback has not arrived yet (slow or unreachable callback URL), the
+     * same way the Kopo Kopo flow re-checks incoming_payments.
+     *
+     * The query endpoint answers HTTP 200 with a final ResultCode once the
+     * customer has acted; while the prompt is still open on the phone it
+     * answers HTTP 500 with errorCode 500.002.1001 ("being processed").
+     *
+     * @return array{state:string,result_code:string,result_desc:string,raw:string}
+     *   state is 'pending', 'completed' or 'failed'. No receipt number is
+     *   returned; the callback supplies it when it arrives.
+     * @throws RuntimeException on transport/auth failure (kept as pending)
+     */
+    public function stkQuery(string $checkoutRequestId): array
+    {
+        $token = $this->getAccessToken();
+        $timestamp = date('YmdHis');
+        $password = base64_encode(MPESA_SHORTCODE . MPESA_PASSKEY . $timestamp);
+
+        $payload = [
+            'BusinessShortCode' => MPESA_SHORTCODE,
+            'Password'          => $password,
+            'Timestamp'         => $timestamp,
+            'CheckoutRequestID' => $checkoutRequestId,
+        ];
+
+        $ch = curl_init(MPESA_BASE_URL . '/mpesa/stkpushquery/v1/query');
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_POST           => true,
+            CURLOPT_POSTFIELDS     => json_encode($payload),
+            CURLOPT_HTTPHEADER     => [
+                'Content-Type: application/json',
+                'Authorization: Bearer ' . $token,
+            ],
+            CURLOPT_TIMEOUT => 20,
+        ]);
+        $response = curl_exec($ch);
+        $error = curl_error($ch);
+        curl_close($ch);
+
+        if ($response === false) {
+            throw new RuntimeException("Could not reach M-Pesa (network error): {$error}");
+        }
+
+        $data = json_decode($response, true);
+        $raw = (string)$response;
+
+        if (!is_array($data)) {
+            return ['state' => 'pending', 'result_code' => '', 'result_desc' => '', 'raw' => $raw];
+        }
+
+        // Final answer: the customer entered a PIN or the prompt ended.
+        if (isset($data['ResultCode'])) {
+            $code = (string)$data['ResultCode'];
+            return [
+                'state'       => $code === '0' ? 'completed' : 'failed',
+                'result_code' => $code,
+                'result_desc' => (string)($data['ResultDesc'] ?? ''),
+                'raw'         => $raw,
+            ];
+        }
+
+        // Daraja reports an open prompt as an "error"; keep waiting on it.
+        // Any other unrecognized answer is also treated as still pending so a
+        // transient Daraja problem can never fail a prompt the customer is
+        // still holding. Only a real ResultCode ends the payment.
+        return ['state' => 'pending', 'result_code' => '', 'result_desc' => '', 'raw' => $raw];
+    }
+
+    /**
      * Normalize a Kenyan phone number to the 2547XXXXXXXX format Daraja expects.
      */
     public function normalizePhone(string $phone): string

@@ -10,17 +10,19 @@ final class PaymentService
         return new self(Database::connection());
     }
 
-    public function create(int $bookingId, string $phone, float $amount, string $method = 'stk', ?string $manualRecipient = null, string $purpose = 'deposit'): int
+    public function create(int $bookingId, string $phone, float $amount, string $method = 'stk', ?string $manualRecipient = null, string $purpose = 'deposit', ?string $gateway = null): int
     {
         $method = in_array($method, ['stk', 'manual'], true) ? $method : 'stk';
         $purpose = in_array($purpose, ['deposit', 'balance', 'other'], true) ? $purpose : 'other';
+        $gateway = $gateway === 'daraja' ? 'daraja' : null;
         $stmt = $this->db->prepare(
-            'INSERT INTO payments (booking_id, payment_method, payment_purpose, phone, amount, manual_recipient, status)
-             VALUES (:booking_id, :method, :purpose, :phone, :amount, :manual_recipient, "pending")'
+            'INSERT INTO payments (booking_id, payment_method, gateway, payment_purpose, phone, amount, manual_recipient, status)
+             VALUES (:booking_id, :method, :gateway, :purpose, :phone, :amount, :manual_recipient, "pending")'
         );
         $stmt->execute([
             ':booking_id' => $bookingId,
             ':method' => $method,
+            ':gateway' => $gateway,
             ':phone' => $phone,
             ':amount' => $amount,
             ':manual_recipient' => $manualRecipient,
@@ -171,6 +173,45 @@ final class PaymentService
         $stmt->execute([':booking_id' => $bookingId]);
         $row = $stmt->fetch();
         return $row ?: null;
+    }
+
+    /**
+     * The newest Daraja STK prompt for a booking that is still waiting for
+     * the customer's PIN. Used to stop double prompts, mirroring
+     * latestPendingKopoKopoForBooking().
+     */
+    public function latestPendingDarajaForBooking(int $bookingId): ?array
+    {
+        $stmt = $this->db->prepare(
+            "SELECT * FROM payments
+             WHERE booking_id = :booking_id
+               AND payment_method = 'stk'
+               AND (gateway IS NULL OR gateway = '' OR gateway = 'daraja')
+               AND status = 'pending'
+             ORDER BY created_at DESC, id DESC LIMIT 1"
+        );
+        $stmt->execute([':booking_id' => $bookingId]);
+        $row = $stmt->fetch();
+        return $row ?: null;
+    }
+
+    /**
+     * Fill in the M-Pesa receipt on a payment already completed without one
+     * (Daraja's stkquery confirms the payment but carries no receipt; the
+     * slower callback brings it later). Never touches a payment that already
+     * has a receipt.
+     */
+    public function backfillReceipt(int $paymentId, string $receipt): bool
+    {
+        if ($receipt === '') {
+            return false;
+        }
+        $stmt = $this->db->prepare(
+            "UPDATE payments SET mpesa_receipt_number = :receipt
+             WHERE id = :id AND status = 'completed'
+               AND (mpesa_receipt_number IS NULL OR mpesa_receipt_number = '')"
+        );
+        return $stmt->execute([':receipt' => mb_substr($receipt, 0, 30), ':id' => $paymentId]);
     }
 
     /** Pending Kopo Kopo prompts older than $minutes (for reconciliation). */
@@ -332,7 +373,7 @@ final class PaymentService
             } elseif ($filters['gateway'] === 'manual') {
                 $where[] = "p.payment_method = 'manual'";
             } elseif ($filters['gateway'] === 'stk') {
-                $where[] = "(p.gateway IS NULL OR p.gateway = '') AND p.payment_method != 'manual'";
+                $where[] = "(p.gateway IS NULL OR p.gateway IN ('', 'daraja')) AND p.payment_method != 'manual'";
             }
         }
 
