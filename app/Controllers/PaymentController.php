@@ -262,8 +262,10 @@ final class PaymentController
                 // A row left by an earlier prompt (stale pending, or falsely
                 // failed by an interim answer). Ask Daraja for the real
                 // ending before charging again: completed means the money
-                // already arrived; pending within the prompt's lifetime
-                // means resume it, never send a second one.
+                // already arrived and must never be re-billed. A genuinely
+                // open prompt under the cooldown is resumed; a zombie
+                // "still processing" past the cooldown is dead on the phone
+                // and falls through to a fresh send below.
                 try {
                     $qr = (new MpesaService())->stkQuery((string)$pending['checkout_request_id']);
                     if ($qr['state'] === 'completed') {
@@ -272,7 +274,7 @@ final class PaymentController
                         }
                         json_response(['success' => false, 'status' => 'paid', 'message' => 'This payment has already gone through. Refresh the page to see it.'], 409);
                     }
-                    $openPrompt = $qr['state'] === 'pending' && $pendingAge < self::DARAJA_PROMPT_TTL;
+                    $openPrompt = $qr['state'] === 'pending' && $pendingAge < self::PROMPT_COOLDOWN;
                 } catch (Throwable $e) {
                     error_log('[MPESA STK RECHECK] ' . $e->getMessage());
                 }
@@ -327,6 +329,18 @@ final class PaymentController
             } catch (Throwable $e) {
                 error_log('[MPESA STK PUSH ERROR] ' . $e->getMessage());
                 $paymentService->markRequestFailed($paymentId, 'Prompt could not be sent');
+                if ($pending && !empty($pending['checkout_request_id']) && $pendingAge < self::DARAJA_PROMPT_TTL) {
+                    // M-Pesa refused the new prompt while it is still holding
+                    // the earlier one ("still being processed"): keep the
+                    // customer waiting on that prompt rather than dead-ending.
+                    json_response([
+                        'success' => true,
+                        'resumed' => true,
+                        'payment_id' => (int)$pending['id'],
+                        'checkout_request_id' => (string)$pending['checkout_request_id'],
+                        'message' => 'M-Pesa is still holding your previous prompt. If it reaches ' . $this->maskPhone((string)$pending['phone']) . ', enter your M-Pesa PIN and it will still count.',
+                    ]);
+                }
                 json_response([
                     'success' => false,
                     'message' => APP_ENV === 'production'
