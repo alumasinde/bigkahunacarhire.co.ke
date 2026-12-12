@@ -490,7 +490,7 @@ final class PaymentController
                     $paymentService->markRequestFailed((int)$payment['id'], 'Prompt delivery could not be confirmed');
                     $payment = $paymentService->findById((int)$payment['id']) ?: $payment;
                 }
-            } elseif ($age >= 10 && $sinceCheck >= 8 && $this->darajaCredentialsUsable()) {
+            } elseif ($age >= 6 && $sinceCheck >= 5 && $this->darajaCredentialsUsable()) {
                 // Daraja equivalent of the Kopo Kopo re-check: ask stkquery,
                 // so a payment still confirms when the callback cannot reach
                 // us (local testing, firewall, slow Safaricom retry).

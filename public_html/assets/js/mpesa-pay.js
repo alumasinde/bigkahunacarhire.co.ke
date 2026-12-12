@@ -24,9 +24,17 @@
     var originalBtn = btn.innerHTML;
     var publicToken = box.getAttribute('data-public-token') || '';
     var pollTimer = null;
+    var tickTimer = null;
     var startedAt = 0;
     var progressFill = null;
-    var PROMPT_MS = 75000; // the M-Pesa prompt lives about a minute
+    var elapsedEl = null;
+    var POLL_FAST_MS = 2000;   // poll quickly right after sending: fast confirmations feel instant
+    var POLL_SLOW_MS = 4000;
+    var FAST_UNTIL_MS = 30000;
+    var PROMPT_MS = 75000;     // the M-Pesa prompt lives about a minute
+    var TICK_MS = 250;
+    var STAGE_ORDER = ['sent', 'pin', 'confirmed'];
+    var STAGE_LABELS = { sent: 'Prompt sent', pin: 'Enter your PIN', confirmed: 'Confirmed' };
 
     function showError(msg) {
       if (!errorEl) return;
@@ -34,41 +42,80 @@
       errorEl.hidden = !msg;
     }
 
-    function showState(icon, title, text) {
+    function el(tag, cls, text) {
+      var n = document.createElement(tag);
+      if (cls) n.className = cls;
+      if (text) n.textContent = text;
+      return n;
+    }
+
+    function stepsRow(stage) {
+      var row = el('div', 'mpesa-steps');
+      var cur = STAGE_ORDER.indexOf(stage);
+      for (var i = 0; i < STAGE_ORDER.length; i++) {
+        var cls = i < cur ? 'is-done' : (i === cur ? 'is-current' : '');
+        var step = el('span', cls, STAGE_LABELS[STAGE_ORDER[i]]);
+        row.appendChild(step);
+      }
+      return row;
+    }
+
+    // stage: 'sent' (sending), 'pin' (waiting for the customer), 'confirmed'
+    function showState(stage, icon, title, text) {
       if (!stateEl) return;
       stateEl.hidden = false;
-      stateEl.className = 'payment-waiting payment-inline-state';
+      stateEl.className = 'payment-waiting payment-inline-state mpesa-waiting';
       stateEl.innerHTML = '';
-      var i = document.createElement('i');
-      i.className = 'fa-solid ' + icon;
-      var strong = document.createElement('strong');
-      strong.textContent = title;
-      var span = document.createElement('span');
-      span.textContent = text || '';
-      var bar = document.createElement('div');
-      bar.className = 'mpesa-progress';
-      progressFill = document.createElement('i');
+
+      var iconWrap = el('span', 'mpesa-state-icon');
+      iconWrap.appendChild(el('i', 'fa-solid ' + icon));
+      iconWrap.appendChild(el('span', 'mpesa-pulse'));
+
+      var body = el('div', 'mpesa-state-body');
+      body.appendChild(el('strong', '', title));
+      body.appendChild(el('span', '', text || ''));
+      var bar = el('div', 'mpesa-progress');
+      progressFill = el('i');
       bar.appendChild(progressFill);
-      stateEl.appendChild(i);
-      stateEl.appendChild(strong);
-      stateEl.appendChild(span);
-      stateEl.appendChild(bar);
+      body.appendChild(bar);
+      body.appendChild(stepsRow(stage));
+      elapsedEl = el('small', 'mpesa-elapsed', '0s');
+      body.appendChild(elapsedEl);
+
+      stateEl.appendChild(iconWrap);
+      stateEl.appendChild(body);
     }
 
     function hideState() {
       if (stateEl) stateEl.hidden = true;
       progressFill = null;
+      elapsedEl = null;
     }
 
-    function updateProgress() {
-      if (!progressFill) return;
-      var pct = Math.min(96, ((Date.now() - startedAt) / PROMPT_MS) * 100);
-      progressFill.style.width = pct + '%';
+    function tick() {
+      if (!progressFill && !elapsedEl) return;
+      var elapsed = Date.now() - startedAt;
+      if (progressFill) {
+        progressFill.style.width = Math.min(96, (elapsed / PROMPT_MS) * 100) + '%';
+      }
+      if (elapsedEl) {
+        elapsedEl.textContent = 'Waiting ' + Math.floor(elapsed / 1000) + 's';
+      }
+    }
+
+    function startTicker() {
+      stopTicker();
+      tickTimer = setInterval(tick, TICK_MS);
+    }
+
+    function stopTicker() {
+      if (tickTimer) clearInterval(tickTimer);
+      tickTimer = null;
     }
 
     function completeProgress() {
-      if (!progressFill) return;
-      progressFill.style.width = '100%';
+      if (progressFill) progressFill.style.width = '100%';
+      if (elapsedEl) elapsedEl.textContent = '';
       if (stateEl) stateEl.classList.add('is-success');
     }
 
@@ -88,13 +135,14 @@
     function stopPolling() {
       if (pollTimer) clearTimeout(pollTimer);
       pollTimer = null;
+      stopTicker();
     }
 
     function retryLater(title, text) {
       stopPolling();
       setBusy(false);
       btn.innerHTML = '<i class="fa-solid fa-rotate"></i> Send the prompt again';
-      showState('fa-clock', title, text);
+      showState('pin', 'fa-clock', title, text);
     }
 
     function poll(checkoutId) {
@@ -106,10 +154,10 @@
         .then(function (d) {
           if (d.status === 'completed') {
             stopPolling();
-            showState('fa-circle-check', 'Payment confirmed' + (d.receipt ? ' · ' + d.receipt : ''), box.getAttribute('data-success-text'));
+            showState('confirmed', 'fa-circle-check', 'Payment confirmed' + (d.receipt ? ' · ' + d.receipt : ''), box.getAttribute('data-success-text'));
             completeProgress();
             box.dispatchEvent(new CustomEvent('mpesa:paid', { bubbles: true, detail: d }));
-            setTimeout(function () { window.location.reload(); }, 2000);
+            setTimeout(function () { window.location.reload(); }, 1600);
             return;
           }
           if (d.status === 'failed' || d.status === 'cancelled') {
@@ -132,12 +180,12 @@
     }
 
     function next(checkoutId) {
-      updateProgress();
       if (Date.now() - startedAt > MAX_WAIT_MS) {
         retryLater('Still waiting for M-Pesa', 'If you entered your PIN and received the M-Pesa SMS, your booking will update shortly; there is no need to pay again. If no prompt appeared, send it again.');
         return;
       }
-      pollTimer = setTimeout(function () { poll(checkoutId); }, POLL_MS);
+      var delay = (Date.now() - startedAt) < FAST_UNTIL_MS ? POLL_FAST_MS : POLL_SLOW_MS;
+      pollTimer = setTimeout(function () { poll(checkoutId); }, delay);
     }
 
     form.addEventListener('submit', function (ev) {
@@ -152,7 +200,7 @@
 
       stopPolling();
       setBusy(true, 'Sending M-Pesa prompt…');
-      showState('fa-spinner fa-spin', 'Sending the M-Pesa prompt…', 'Keep this page open.');
+      showState('sent', 'fa-spinner fa-spin', 'Sending the M-Pesa prompt…', 'Keep this page open.');
 
       var body = new URLSearchParams({ csrf_token: box.getAttribute('data-csrf') || '', phone: phone, public_token: publicToken });
       fetch(box.getAttribute('data-pay-url'), {
@@ -172,11 +220,12 @@
           box.dispatchEvent(new CustomEvent('mpesa:sent', { bubbles: true, detail: d }));
           setBusy(true, 'Waiting for your PIN…');
           if (d.uncertain) {
-            showState('fa-mobile-screen-button', 'Checking with M-Pesa', d.message || 'If the prompt reached your phone, enter your M-Pesa PIN.');
+            showState('pin', 'fa-mobile-screen-button', 'Checking with M-Pesa', d.message || 'If the prompt reached your phone, enter your M-Pesa PIN.');
           } else {
-            showState('fa-mobile-screen-button', 'Check your phone', d.message || 'Enter your M-Pesa PIN on your phone to complete the payment.');
+            showState('pin', 'fa-mobile-screen-button', 'Check your phone', d.message || 'Enter your M-Pesa PIN on your phone to complete the payment.');
           }
           startedAt = Date.now();
+          startTicker();
           next(pollKey);
         })
         .catch(function (e) {

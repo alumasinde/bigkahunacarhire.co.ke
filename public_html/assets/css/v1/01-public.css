@@ -1280,6 +1280,30 @@ body:not(.admin-body) .site-footer {
 .payment-waiting.is-success .mpesa-progress i{background:var(--bk-success,#1e7b4d)}
 .payment-waiting.is-success{border-color:#cfe6d2;background:#f2f9f3}
 .payment-waiting.is-success>i{color:var(--bk-success,#1e7b4d)}
+
+/* Staged waiting UI: pulsing phone icon + step tracker + elapsed time */
+.mpesa-waiting{display:flex;align-items:flex-start;gap:.7rem;flex-wrap:nowrap}
+.payment-card-mpesa .payment-waiting .mpesa-state-icon{position:relative;flex:0 0 44px;width:44px;height:44px;display:grid;place-items:center;border-radius:14px;background:#fdf3d7;font-size:1.05rem}
+.payment-card-mpesa .payment-waiting .mpesa-state-icon i{color:#9a741e}
+.payment-card-mpesa .payment-waiting .mpesa-pulse{position:absolute;inset:0;flex-basis:auto;border-radius:inherit;border:2px solid rgba(227,179,60,.55);animation:mpesaPulse 1.7s ease-out infinite;pointer-events:none}
+@keyframes mpesaPulse{0%{transform:scale(1);opacity:.9}100%{transform:scale(1.6);opacity:0}}
+.payment-card-mpesa .payment-waiting .mpesa-state-body{flex:1;min-width:0}
+.payment-card-mpesa .payment-waiting .mpesa-state-body>span{flex-basis:auto;display:block}
+.mpesa-steps{display:flex;gap:.4rem;margin-top:.65rem}
+.payment-card-mpesa .payment-waiting .mpesa-steps span{flex:1;display:flex;align-items:center;gap:.3rem;font-size:.58rem;font-weight:700;text-transform:uppercase;letter-spacing:.3px;color:var(--bk-muted)}
+.payment-card-mpesa .mpesa-steps span::before{content:'';flex:0 0 14px;width:14px;height:14px;border-radius:50%;border:2px solid #d9d3bd;box-sizing:border-box}
+.payment-card-mpesa .mpesa-steps .is-current{color:#8a6510}
+.payment-card-mpesa .mpesa-steps .is-current::before{border-color:var(--bk-gold,#e3b33c);background:var(--bk-gold,#e3b33c);box-shadow:0 0 0 3px rgba(227,179,60,.22);animation:mpesaDot 1.2s ease-in-out infinite}
+.payment-card-mpesa .mpesa-steps .is-done{color:var(--bk-success,#237544)}
+.payment-card-mpesa .mpesa-steps .is-done::before{content:'✓';display:grid;place-items:center;font-size:.55rem;line-height:1;color:#fff;background:var(--bk-success,#237544);border-color:var(--bk-success,#237544);animation:none}
+@keyframes mpesaDot{0%,100%{transform:scale(1)}50%{transform:scale(1.25)}}
+.payment-card-mpesa .payment-waiting .mpesa-elapsed{flex-basis:auto;display:block;margin-top:.3rem;font-size:.58rem;color:var(--bk-muted)}
+.payment-card-mpesa .payment-waiting.is-success .mpesa-state-icon{background:#e1f0ea}
+.payment-card-mpesa .payment-waiting.is-success .mpesa-state-icon i{color:var(--bk-success,#237544);animation:mpesaPop .45s ease}
+.payment-card-mpesa .payment-waiting.is-success .mpesa-pulse{display:none}
+@keyframes mpesaPop{0%{transform:scale(.3)}60%{transform:scale(1.2)}100%{transform:scale(1)}}
+@media(max-width:480px){.mpesa-steps{flex-wrap:wrap}}
+
 .payment-mpesa-steps{margin:.65rem 0 0;padding-left:1.1rem;color:var(--bk-muted);font-size:.66rem;line-height:1.6;text-align:left}
 
 @media(max-width:640px){
