@@ -287,7 +287,12 @@ final class PaymentController
             } catch (Throwable $e) {
                 error_log('[MPESA STK PUSH ERROR] ' . $e->getMessage());
                 $paymentService->markRequestFailed($paymentId, 'Prompt could not be sent');
-                json_response(['success' => false, 'message' => 'We could not send the M-Pesa prompt. Please try again in a moment.'], 502);
+                json_response([
+                    'success' => false,
+                    'message' => APP_ENV === 'production'
+                        ? 'We could not send the M-Pesa prompt. Please try again in a moment.'
+                        : 'M-Pesa error: ' . mb_substr($e->getMessage(), 0, 300),
+                ], 502);
             }
         }
 
@@ -705,6 +710,9 @@ final class PaymentController
             if ($orphan) {
                 error_log('[MPESA CALLBACK] attaching orphan payment ' . (int)$orphan['id'] . ' to ' . $checkoutRequestId);
                 $paymentService->attachCheckoutIds((int)$orphan['id'], $checkoutRequestId, $merchantRequestId);
+                // A send falsely marked NOT_SENT goes back to pending first so
+                // markCompleted/markFailed below can apply the real result.
+                $paymentService->reopenOrphanedSend((int)$orphan['id']);
                 $payment = $paymentService->findByCheckoutId($checkoutRequestId);
             }
         }

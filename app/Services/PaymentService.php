@@ -222,11 +222,13 @@ final class PaymentService
      */
     public function findOrphanedDarajaSend(string $phone, float $amount, int $minutes = 15): ?array
     {
+        // Also matches rows falsely marked NOT_SENT: a successful send whose
+        // answer was misread leaves a failed row the callback should revive.
         $stmt = $this->db->prepare(
             "SELECT * FROM payments
              WHERE payment_method = 'stk'
                AND (gateway IS NULL OR gateway = '' OR gateway = 'daraja')
-               AND status = 'pending'
+               AND (status = 'pending' OR (status = 'failed' AND result_code = 'NOT_SENT'))
                AND checkout_request_id IS NULL
                AND phone = :phone
                AND ABS(amount - :amount) < 0.01
@@ -251,7 +253,7 @@ final class PaymentService
             "SELECT * FROM payments
              WHERE payment_method = 'stk'
                AND (gateway IS NULL OR gateway = '' OR gateway = 'daraja')
-               AND status = 'pending'
+               AND (status = 'pending' OR (status = 'failed' AND result_code = 'NOT_SENT'))
                AND checkout_request_id IS NULL
                AND created_at > (NOW() - INTERVAL :minutes MINUTE)
              ORDER BY created_at DESC, id DESC LIMIT 2"
@@ -260,6 +262,19 @@ final class PaymentService
         $stmt->execute();
         $rows = $stmt->fetchAll();
         return count($rows) === 1 ? $rows[0] : null;
+    }
+
+    /**
+     * Put a falsely-failed send back to pending so a callback can complete
+     * it. Only rows marked NOT_SENT are eligible.
+     */
+    public function reopenOrphanedSend(int $paymentId): bool
+    {
+        $stmt = $this->db->prepare(
+            "UPDATE payments SET status = 'pending', result_code = NULL, result_desc = NULL
+             WHERE id = :id AND status = 'failed' AND result_code = 'NOT_SENT'"
+        );
+        return $stmt->execute([':id' => $paymentId]);
     }
 
     /** Pending Kopo Kopo prompts older than $minutes (for reconciliation). */

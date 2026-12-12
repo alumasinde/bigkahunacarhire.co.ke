@@ -114,9 +114,11 @@ final class MpesaService
             throw new MpesaSendUncertain('M-Pesa returned an unreadable response; the prompt may still have been sent.');
         }
 
-        if (empty($data['ResponseCode']) || $data['ResponseCode'] !== '0') {
+        // NB: never use empty() here — a successful ResponseCode is the
+        // string "0", which empty() counts as a failure.
+        if (!isset($data['ResponseCode']) || (string)$data['ResponseCode'] !== '0') {
             $message = $data['errorMessage'] ?? $data['ResponseDescription'] ?? 'Unknown error from M-Pesa.';
-            throw new RuntimeException($message);
+            throw new RuntimeException($message . ' (raw: ' . $response . ')');
         }
 
         return [
