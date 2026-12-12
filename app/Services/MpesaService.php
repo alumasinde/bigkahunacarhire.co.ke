@@ -184,10 +184,16 @@ final class MpesaService
         // Final answer: the customer entered a PIN or the prompt ended.
         if (isset($data['ResultCode'])) {
             $code = (string)$data['ResultCode'];
+            $desc = (string)($data['ResultDesc'] ?? '');
+            // Daraja also answers HTTP 200 with ResultCode 4999 ("The
+            // transaction is still under processing") while the customer is
+            // still on the prompt. That is not a failure: killing the payment
+            // here breaks polling while the PIN entry finishes normally.
+            $stillOpen = $code === '4999' || preg_match('/still|processing|pending/i', $desc) === 1;
             return [
-                'state'       => $code === '0' ? 'completed' : 'failed',
+                'state'       => $code === '0' ? 'completed' : ($stillOpen ? 'pending' : 'failed'),
                 'result_code' => $code,
-                'result_desc' => (string)($data['ResultDesc'] ?? ''),
+                'result_desc' => $desc,
                 'raw'         => $raw,
             ];
         }

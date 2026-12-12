@@ -73,6 +73,20 @@ final class PaymentController
             && in_array((string)($payment['gateway'] ?? ''), ['', 'daraja'], true);
     }
 
+    /**
+     * A 'failed' row that was actually an interim "still processing" answer:
+     * the prompt may still be open on the phone, so status() keeps querying
+     * it instead of trusting the failure. Only rows with a checkout id and a
+     * still-processing marker qualify; real failures (cancelled, timeout,
+     * wrong PIN) are left alone.
+     */
+    private function isInterimDarajaFailure(array $payment): bool
+    {
+        return ($payment['status'] ?? '') === 'failed'
+            && !empty($payment['checkout_request_id'])
+            && preg_match('/still|processing|pending/i', (string)($payment['result_desc'] ?? '')) === 1;
+    }
+
     /** Daraja keys present and not the .env.example placeholders. */
     private function darajaCredentialsUsable(): bool
     {
@@ -237,7 +251,28 @@ final class PaymentController
             // still open on the phone, hand it back instead of sending a
             // second one that could double-charge the customer.
             $pending = $paymentService->latestPendingDarajaForBooking($bookingId);
-            if ($pending && (time() - strtotime((string)$pending['created_at'])) < self::PROMPT_COOLDOWN) {
+            $openPrompt = $pending
+                && $pending['status'] === 'pending'
+                && (time() - strtotime((string)$pending['created_at'])) < self::PROMPT_COOLDOWN;
+            if ($pending && !$openPrompt && $this->isInterimDarajaFailure($pending) && $this->darajaCredentialsUsable()) {
+                // The row was falsely failed by an interim stkquery answer.
+                // Ask Daraja for the real ending before charging again:
+                // completed means the money already arrived, pending means
+                // the prompt is still open and should be resumed, not re-sent.
+                try {
+                    $qr = (new MpesaService())->stkQuery((string)$pending['checkout_request_id']);
+                    if ($qr['state'] === 'completed') {
+                        if ($paymentService->markCompleted((string)$pending['checkout_request_id'], '', $qr['result_desc'] ?: 'M-Pesa payment received', $qr['raw'])) {
+                            $this->onPaymentCompleted((int)$pending['id']);
+                        }
+                        json_response(['success' => false, 'status' => 'paid', 'message' => 'This payment has already gone through. Refresh the page to see it.'], 409);
+                    }
+                    $openPrompt = $qr['state'] === 'pending';
+                } catch (Throwable $e) {
+                    error_log('[MPESA STK RECHECK] ' . $e->getMessage());
+                }
+            }
+            if ($openPrompt) {
                 if (!empty($pending['checkout_request_id'])) {
                     json_response([
                         'success' => true,
@@ -479,7 +514,7 @@ final class PaymentController
                 }
                 $payment = $paymentService->findByCheckoutId($checkoutRequestId) ?: $payment;
             }
-        } elseif ($payment['status'] === 'pending' && $this->isDarajaPrompt($payment)) {
+        } elseif (($payment['status'] === 'pending' || $this->isInterimDarajaFailure($payment)) && $this->isDarajaPrompt($payment)) {
             $age = time() - strtotime((string)$payment['created_at']);
             $sinceCheck = time() - strtotime((string)($payment['updated_at'] ?? $payment['created_at']));
             if (empty($payment['checkout_request_id'])) {
@@ -513,8 +548,12 @@ final class PaymentController
 
         $paid = $paymentService->completedTotalForBooking((int)$payment['booking_id']);
         $booking = BookingService::make()->find((int)$payment['booking_id']) ?: $booking;
+        // A row that only holds an interim "still processing" answer is
+        // still alive on the phone: report it as pending so the page keeps
+        // polling while the stkquery above re-asks Daraja for the real end.
+        $displayStatus = $this->isInterimDarajaFailure($payment) ? 'pending' : $payment['status'];
         json_response([
-            'status' => $payment['status'],
+            'status' => $displayStatus,
             'receipt' => $payment['mpesa_receipt_number'],
             'resultDesc' => $payment['status'] === 'failed' ? $this->friendlyFailure((string)$payment['result_desc']) : $payment['result_desc'],
             'booking_status' => (string)$booking['status'],

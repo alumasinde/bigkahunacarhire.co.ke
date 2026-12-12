@@ -178,7 +178,9 @@ final class PaymentService
     /**
      * The newest Daraja STK prompt for a booking that is still waiting for
      * the customer's PIN. Used to stop double prompts, mirroring
-     * latestPendingKopoKopoForBooking().
+     * latestPendingKopoKopoForBooking(). Also matches rows falsely failed by
+     * an interim "still processing" stkquery answer so a retry resumes the
+     * same prompt instead of charging the customer twice.
      */
     public function latestPendingDarajaForBooking(int $bookingId): ?array
     {
@@ -187,7 +189,9 @@ final class PaymentService
              WHERE booking_id = :booking_id
                AND payment_method = 'stk'
                AND (gateway IS NULL OR gateway = '' OR gateway = 'daraja')
-               AND status = 'pending'
+               AND (status = 'pending'
+                    OR (status = 'failed' AND checkout_request_id IS NOT NULL
+                        AND result_desc REGEXP 'still|processing|pending'))
              ORDER BY created_at DESC, id DESC LIMIT 1"
         );
         $stmt->execute([':booking_id' => $bookingId]);
@@ -510,7 +514,7 @@ final class PaymentService
         $stmt = $this->db->prepare(
             'UPDATE payments SET status = "completed", mpesa_receipt_number = :receipt,
                 result_code = "0", result_desc = :desc, raw_callback = :raw
-             WHERE checkout_request_id = :cid AND status = "pending"'
+             WHERE checkout_request_id = :cid AND status IN ("pending", "failed")'
         );
         $stmt->execute([
             ':receipt' => mb_substr($receiptNumber, 0, 30),
@@ -518,16 +522,24 @@ final class PaymentService
             ':raw'     => $rawPayload,
             ':cid'     => $checkoutRequestId,
         ]);
-        // True only for the request that moved it pending -> completed, so
-        // a repeated callback never sends the receipt twice.
+        // True only for the request that moved it to completed, so a
+        // repeated callback never sends the receipt twice. 'failed' rows are
+        // allowed back in: a definitive success (validated callback receipt
+        // or stkquery ResultCode 0) is ground truth and can only arrive here
+        // when an earlier check misread the prompt as dead.
         return $stmt->rowCount() > 0;
     }
 
     public function markFailed(string $checkoutRequestId, string $resultCode, string $resultDesc, string $rawPayload): bool
     {
+        // Also allowed to overwrite a row that only holds an interim "still
+        // processing" answer: when the real ending (cancelled, timeout, wrong
+        // PIN) finally arrives it must replace the interim record.
         $stmt = $this->db->prepare(
             'UPDATE payments SET status = "failed", result_code = :code, result_desc = :desc, raw_callback = :raw
-             WHERE checkout_request_id = :cid AND status = "pending"'
+             WHERE checkout_request_id = :cid
+               AND (status = "pending"
+                    OR (status = "failed" AND result_desc REGEXP "still|processing|pending"))'
         );
         $stmt->execute([
             ':code' => mb_substr($resultCode, 0, 10),
