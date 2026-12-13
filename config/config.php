@@ -66,9 +66,9 @@ define('MPESA_CONSUMER_SECRET', env('MPESA_CONSUMER_SECRET', ''));
 define('MPESA_SHORTCODE', env('MPESA_SHORTCODE', '174379'));
 define('MPESA_PASSKEY', env('MPESA_PASSKEY', ''));
 define('MPESA_CALLBACK_URL', env('MPESA_CALLBACK_URL', ''));
-define('MPESA_BASE_URL', MPESA_ENV === 'production'
+define('MPESA_BASE_URL', rtrim((string)(env('MPESA_BASE_URL', '') ?: (MPESA_ENV === 'production'
     ? 'https://api.safaricom.co.ke'
-    : 'https://sandbox.safaricom.co.ke');
+    : 'https://sandbox.safaricom.co.ke')), '/'));
 
 // ---------------------------------------------------------------
 // Kopo Kopo K2 Connect — M-Pesa STK Push to the customer's phone.
