@@ -1202,7 +1202,7 @@ final class AdminController
 
             $message = 'Booking extended to ' . $newReturn->format('d M Y, H:i') . '. The customer has been notified of the new date and price.';
             if (($booking['quote_status'] ?? 'none') !== 'none') {
-                $message = 'Booking extended to ' . $newReturn->format('d M Y, H:i') . '. This is a quoted booking, so the price was not changed: update the quote for the longer hire.';
+                $message = 'Booking extended to ' . $newReturn->format('d M Y, H:i') . '. This is a quoted booking: the price was extended proportionally at the original daily rate, so revise the quote if the extra days should be priced differently.';
             }
             if (wants_json()) {
                 json_out([

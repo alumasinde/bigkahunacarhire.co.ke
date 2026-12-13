@@ -43,13 +43,15 @@ foreach($calendarBookings as $b){
       <div class="calendar-day <?= $isToday?'is-today':'' ?>">
         <div class="calendar-day-number"><?= $d ?></div>
         <div class="calendar-bookings">
-        <?php foreach(($byDay[$d]??[]) as $b): ?>
-          <a href="<?= base_url('admin/bookings/'.(int)$b['id']) ?>" class="calendar-booking status-<?= e($b['status']) ?>" title="<?= e($b['booking_ref'].' · '.$b['car_name']) ?>">
+        <?php $dayBookings = array_slice($byDay[$d] ?? [], 0, 3); ?>
+        <?php foreach($dayBookings as $b): ?>
+          <a href="<?= base_url('admin/bookings/'.(int)$b['id']) ?>" class="calendar-booking status-<?= e($b['status']) ?>" title="<?= e($b['booking_ref'].' · '.$b['car_name'].' · '.$b['status']) ?>">
             <strong><?= e($b['car_name']) ?></strong>
-            <span><?= e($b['booking_ref']) ?></span>
             <small><?= e(date('H:i',strtotime($b['pickup_date']))) ?>–<?= e(date('H:i',strtotime($b['return_date']))) ?></small>
           </a>
         <?php endforeach; ?>
+        <?php $hiddenCount = count($byDay[$d] ?? []) - count($dayBookings); ?>
+        <?php if ($hiddenCount > 0): ?><span class="calendar-more">+<?= $hiddenCount ?> more</span><?php endif; ?>
         </div>
       </div>
     <?php endfor; ?>

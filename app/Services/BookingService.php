@@ -799,10 +799,16 @@ final class BookingService
             // code used at booking keeps the amount it saved originally.
             $days = PricingService::rentalDays($booking['pickup_date'], $newReturn->format('Y-m-d H:i:s'));
             if (($booking['quote_status'] ?? 'none') !== 'none') {
-                // A quoted price was set by hand, so it is not recalculated from the
-                // daily rate. The team updates the quote for the longer hire.
-                $this->db->prepare('UPDATE bookings SET return_date = :return_date, total_days = :days WHERE id = :id')
-                    ->execute([':return_date' => $newReturn->format('Y-m-d H:i:s'), ':days' => $days, ':id' => $bookingId]);
+                // A quoted price was set by hand, so it is not recalculated
+                // from the daily rate. Extend it proportionally at the
+                // implied daily rate so the customer immediately sees the
+                // correct new total; the team can still revise the quote
+                // afterwards if the extra days are priced differently.
+                $oldDays = max(1, (int)$booking['total_days']);
+                $impliedDaily = (float)$booking['total_price'] / $oldDays;
+                $newTotal = round($impliedDaily * $days, 2);
+                $this->db->prepare('UPDATE bookings SET return_date = :return_date, total_days = :days, total_price = :price WHERE id = :id')
+                    ->execute([':return_date' => $newReturn->format('Y-m-d H:i:s'), ':days' => $days, ':price' => $newTotal, ':id' => $bookingId]);
                 $this->db->commit();
                 return null;
             }
