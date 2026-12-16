@@ -195,6 +195,63 @@ function current_path(): string
 }
 
 // ---------------------------------------------------------------
+// Security headers, HTTPS enforcement, gzip
+// Applied in PHP so they work on every host, including ones where
+// Apache mod_headers / mod_deflate are unavailable or filtered.
+// ---------------------------------------------------------------
+function is_https_request(): bool
+{
+    return (!empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off')
+        || strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https';
+}
+
+function send_security_headers(): void
+{
+    if (php_sapi_name() === 'cli' || headers_sent()) {
+        return;
+    }
+
+    $https = is_https_request();
+
+    // Enforce HTTPS whenever the canonical URL is https. Local dev uses
+    // APP_URL=http://127.0.0.1:... so it is never redirected.
+    if (!$https && str_starts_with(APP_URL, 'https://')) {
+        header('Location: ' . APP_URL . ($_SERVER['REQUEST_URI'] ?? '/'), true, 301);
+        exit;
+    }
+
+    header('X-Content-Type-Options: nosniff');
+    header('X-Frame-Options: SAMEORIGIN');
+    header('Referrer-Policy: strict-origin-when-cross-origin');
+    header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
+    header('Cross-Origin-Opener-Policy: same-origin');
+    header('Cross-Origin-Resource-Policy: same-site');
+    header('X-DNS-Prefetch-Control: on');
+    if ($https) {
+        header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
+    }
+
+    header('Content-Security-Policy: ' . implode('; ', [
+        "default-src 'self'",
+        "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://cdnjs.cloudflare.com",
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com",
+        "font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com data:",
+        "img-src 'self' data: blob: https:",
+        "connect-src 'self' https://*.google-analytics.com https://*.googletagmanager.com https://*.doubleclick.net",
+        "worker-src 'self' blob:",
+        "frame-ancestors 'self'",
+        "base-uri 'self'",
+        "form-action 'self'",
+        "object-src 'none'",
+    ]));
+
+    // Compress HTML responses when the host lacks mod_deflate/mod_brotli.
+    if (extension_loaded('zlib') && !ini_get('zlib.output_compression')) {
+        ob_start('ob_gzhandler');
+    }
+}
+
+// ---------------------------------------------------------------
 // CSRF protection
 // ---------------------------------------------------------------
 function csrf_token(): string

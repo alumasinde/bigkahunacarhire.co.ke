@@ -171,6 +171,10 @@ function ensure_session(): void
     session_start();
 }
 
+// Security headers, HTTPS enforcement and gzip must run before sessions
+// so a plain-HTTP request redirects before any cookie is created.
+send_security_headers();
+
 if (php_sapi_name() !== 'cli') {
     $requestPath = (string) parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
     $statefulPath = preg_match('#^/(admin|account|book|booking|contact|payments|mpesa|api|reviews|track)(/|$)#', $requestPath) === 1;

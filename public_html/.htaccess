@@ -1,9 +1,11 @@
 RewriteEngine On
 
-# One address for the site: www.bigkahunacarhire.co.ke -> bigkahunacarhire.co.ke
-# (matches APP_URL, so payment, promo and availability checks stay same-origin
-# and search engines see a single site).
-RewriteCond %{HTTP_HOST} ^www\.bigkahunacarhire\.co\.ke$ [NC]
+# One secure address for the site: http and www both redirect to
+# https://bigkahunacarhire.co.ke (matches APP_URL, so payment, promo and
+# availability checks stay same-origin and search engines see a single site).
+RewriteCond %{HTTP_HOST} ^www\.bigkahunacarhire\.co\.ke$ [NC,OR]
+RewriteCond %{HTTPS} !=on
+RewriteCond %{HTTP:X-Forwarded-Proto} !https
 RewriteRule ^ https://bigkahunacarhire.co.ke%{REQUEST_URI} [R=301,L]
 
 # Serve real files/directories (css, js, images, fonts) directly
@@ -25,7 +27,9 @@ Options -Indexes
     Header set Referrer-Policy "strict-origin-when-cross-origin"
     Header set Permissions-Policy "geolocation=(), microphone=(), camera=()"
     Header set Cross-Origin-Resource-Policy "same-site"
+    Header set Cross-Origin-Opener-Policy "same-origin"
     Header set X-DNS-Prefetch-Control "on"
+    Header always set Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com data:; img-src 'self' data: blob: https:; connect-src 'self' https://*.google-analytics.com https://*.googletagmanager.com https://*.doubleclick.net; worker-src 'self' blob:; frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none'"
     Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains" env=HTTPS
 
     # HTML is always revalidated so pages never go stale; hashed/versioned
