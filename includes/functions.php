@@ -505,6 +505,9 @@ function payment_method_info(array $payment): array
     if ($gateway === 'kopokopo') {
         return ['M-Pesa', 'M-Pesa receipt', $receipt];
     }
+    if ($gateway === 'payhero') {
+        return ['M-Pesa (Pay Hero)', 'M-Pesa receipt', $receipt];
+    }
     if (($payment['payment_method'] ?? '') === 'manual') {
         return ['Manual M-Pesa', 'M-Pesa transaction code', $receipt];
     }

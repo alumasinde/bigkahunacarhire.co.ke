@@ -2,14 +2,15 @@
 declare(strict_types=1);
 
 /**
- * Reconcile open Daraja STK payments against M-Pesa.
+ * Reconcile open STK payments against M-Pesa (Daraja and Pay Hero).
  *
  * The STK callback is best-effort: it can be dropped by a firewall, a
  * timeout on our side, or an interim answer that was once misread. This
- * sweep asks Daraja (stkquery) for the real ending of every open prompt
- * and every row falsely failed by a "still processing" answer, then
- * applies it exactly like a real callback would (booking confirmation,
- * receipts, notifications).
+ * sweep asks the gateway for the real ending of every open prompt and
+ * every row falsely failed by a "still processing" answer, then applies
+ * it exactly like a real callback would (booking confirmation, receipts,
+ * notifications). Rows are dispatched to Daraja stkquery or Pay Hero's
+ * transaction-status by their gateway tag.
  *
  * Safe to run often: stkquery moves no money and every write is
  * idempotent. Recommended: every 5 minutes via cron / Task Scheduler.
@@ -55,19 +56,28 @@ if ($expired > 0) {
 
 $rows = $paymentService->reconcilableDaraja($minutes, $limit);
 
+$payHero = new PayHeroService();
+$rows = array_merge($rows, $paymentService->reconcilablePayHero($minutes, $limit));
+
 echo 'STK reconcile — ' . count($rows) . " payment(s) to check\n";
 
 $completed = $failed = $open = $errors = 0;
 foreach ($rows as $payment) {
+    $isPayHero = ($payment['gateway'] ?? '') === 'payhero';
     try {
-        $result = $mpesa->stkQuery((string)$payment['checkout_request_id']);
+        $result = $isPayHero
+            ? $payHero->queryStatus((string)$payment['checkout_request_id'])
+            : $mpesa->stkQuery((string)$payment['checkout_request_id']);
     } catch (Throwable $e) {
         $errors++;
         echo 'ERROR  #' . (int)$payment['id'] . ' booking ' . (int)$payment['booking_id'] . ': ' . $e->getMessage() . "\n";
         continue;
     }
     $paymentService->touch((int)$payment['id']);
-    if ($paymentService->applyDarajaQueryResult($payment, $result)) {
+    $applied = $isPayHero
+        ? $paymentService->applyPayHeroQueryResult($payment, $result)
+        : $paymentService->applyDarajaQueryResult($payment, $result);
+    if ($applied) {
         $paymentService->afterCompleted((int)$payment['id']);
         $completed++;
         echo 'PAID   #' . (int)$payment['id'] . ' booking ' . (int)$payment['booking_id'] . ' — ' . money((float)$payment['amount']) . " confirmed\n";

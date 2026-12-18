@@ -1076,15 +1076,21 @@ final class AdminController
             redirect('admin/payments');
         }
 
+        $isPayHero = ($payment['gateway'] ?? '') === 'payhero';
         try {
-            $result = (new MpesaService())->stkQuery((string)$payment['checkout_request_id']);
+            $result = $isPayHero
+                ? (new PayHeroService())->queryStatus((string)$payment['checkout_request_id'])
+                : (new MpesaService())->stkQuery((string)$payment['checkout_request_id']);
         } catch (Throwable $e) {
             error_log('[MPESA ADMIN RECHECK] ' . $e->getMessage());
             flash('error', 'Could not reach M-Pesa: ' . mb_substr($e->getMessage(), 0, 200));
             redirect('admin/payments');
         }
 
-        if ($paymentService->applyDarajaQueryResult($payment, $result)) {
+        $applied = $isPayHero
+            ? $paymentService->applyPayHeroQueryResult($payment, $result)
+            : $paymentService->applyDarajaQueryResult($payment, $result);
+        if ($applied) {
             $paymentService->afterCompleted((int)$payment['id']);
             AuditService::make()->log('payment.stk_rechecked', 'STK payment confirmed by M-Pesa recheck.', (int)$payment['booking_id'], 'payment', $id, ['amount' => $payment['amount']]);
             flash('success', 'M-Pesa confirms this payment is complete; it is now marked paid.');
@@ -1899,7 +1905,7 @@ final class AdminController
         }
         if ($group === 'payments') {
             $provider = (string)($values['stk_provider'] ?? 'auto');
-            if (!in_array($provider, ['auto', 'kopokopo', 'daraja'], true)) {
+            if (!in_array($provider, ['auto', 'kopokopo', 'daraja', 'payhero'], true)) {
                 $provider = 'auto';
             }
             $values = [
@@ -1912,16 +1918,19 @@ final class AdminController
                 $darajaReady = MPESA_CONSUMER_KEY !== '' && MPESA_CONSUMER_SECRET !== ''
                     && MPESA_PASSKEY !== '' && MPESA_SHORTCODE !== '';
                 $k2Ready = KopoKopoService::configured();
+                $payHeroReady = PayHeroService::configured();
                 $works = match ($provider) {
                     'kopokopo' => $k2Ready,
                     'daraja'   => $darajaReady,
-                    default    => $k2Ready || $darajaReady,
+                    'payhero'  => $payHeroReady,
+                    default    => $k2Ready || $darajaReady || $payHeroReady,
                 };
                 if (!$works) {
                     $warning = match ($provider) {
                         'kopokopo' => 'Saved, but M-Pesa prompts will not work yet: add the KOPOKOPO_* keys to .env.',
                         'daraja'   => 'Saved, but M-Pesa prompts will not work yet: add the MPESA_* Daraja keys to .env.',
-                        default    => 'Saved, but M-Pesa prompts will not work yet: add the KOPOKOPO_* keys or the MPESA_* Daraja keys to .env.',
+                        'payhero'  => 'Saved, but M-Pesa prompts will not work yet: add the PAYHERO_* keys to .env.',
+                        default    => 'Saved, but M-Pesa prompts will not work yet: add the KOPOKOPO_*, MPESA_* Daraja or PAYHERO_* keys to .env.',
                     };
                 }
             }

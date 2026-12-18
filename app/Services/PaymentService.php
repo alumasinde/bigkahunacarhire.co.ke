@@ -14,7 +14,7 @@ final class PaymentService
     {
         $method = in_array($method, ['stk', 'manual'], true) ? $method : 'stk';
         $purpose = in_array($purpose, ['deposit', 'balance', 'other'], true) ? $purpose : 'other';
-        $gateway = $gateway === 'daraja' ? 'daraja' : null;
+        $gateway = in_array($gateway, ['daraja', 'payhero'], true) ? $gateway : null;
         $stmt = $this->db->prepare(
             'INSERT INTO payments (booking_id, payment_method, gateway, payment_purpose, phone, amount, manual_recipient, status)
              VALUES (:booking_id, :method, :gateway, :purpose, :phone, :amount, :manual_recipient, "pending")'
@@ -192,6 +192,26 @@ final class PaymentService
                AND (status = 'pending'
                     OR (status = 'failed' AND checkout_request_id IS NOT NULL
                         AND result_desc REGEXP 'still|processing|pending'))
+             ORDER BY created_at DESC, id DESC LIMIT 1"
+        );
+        $stmt->execute([':booking_id' => $bookingId]);
+        $row = $stmt->fetch();
+        return $row ?: null;
+    }
+
+    /**
+     * The newest Pay Hero prompt for a booking that is still waiting for
+     * the customer's PIN. Pay Hero's FAILED answer is definitive (no
+     * interim states like Daraja's), so only pending rows dedupe.
+     */
+    public function latestPendingPayHeroForBooking(int $bookingId): ?array
+    {
+        $stmt = $this->db->prepare(
+            "SELECT * FROM payments
+             WHERE booking_id = :booking_id
+               AND payment_method = 'stk'
+               AND gateway = 'payhero'
+               AND status = 'pending'
              ORDER BY created_at DESC, id DESC LIMIT 1"
         );
         $stmt->execute([':booking_id' => $bookingId]);
@@ -385,6 +405,7 @@ final class PaymentService
             "SELECT
                 CASE
                     WHEN gateway = 'kopokopo' THEN 'kopokopo'
+                    WHEN gateway = 'payhero' THEN 'payhero'
                     WHEN gateway = 'paystack' THEN 'paystack'
                     WHEN payment_method = 'manual' THEN 'manual'
                     ELSE 'stk'
@@ -398,7 +419,7 @@ final class PaymentService
         );
         $stmt->execute([':from' => $from, ':to' => $to]);
 
-        $labels = ['kopokopo' => 'M-Pesa (Kopo Kopo)', 'stk' => 'M-Pesa STK (Daraja)', 'manual' => 'Manual M-Pesa'];
+        $labels = ['kopokopo' => 'M-Pesa (Kopo Kopo)', 'payhero' => 'M-Pesa (Pay Hero)', 'stk' => 'M-Pesa STK (Daraja)', 'manual' => 'Manual M-Pesa'];
         $result = [];
         foreach ($labels as $key => $label) {
             $result[$key] = ['label' => $label, 'count' => 0, 'total' => 0.0];
@@ -435,6 +456,8 @@ final class PaymentService
         if (!empty($filters['gateway'])) {
             if ($filters['gateway'] === 'kopokopo') {
                 $where[] = "p.gateway = 'kopokopo'";
+            } elseif ($filters['gateway'] === 'payhero') {
+                $where[] = "p.gateway = 'payhero'";
             } elseif ($filters['gateway'] === 'paystack') {
                 $where[] = "p.gateway = 'paystack'";
             } elseif ($filters['gateway'] === 'manual') {
@@ -572,6 +595,56 @@ final class PaymentService
     }
 
     /**
+     * Apply a Pay Hero transaction-status answer to a payment row. Unlike
+     * Daraja's stkquery, a SUCCESS answer carries the M-Pesa receipt, so
+     * completed rows get their receipt immediately. Returns true only when
+     * the row moved to completed so callers run afterCompleted() once.
+     */
+    public function applyPayHeroQueryResult(array $payment, array $result): bool
+    {
+        $checkoutId = (string)($payment['checkout_request_id'] ?? '');
+        if ($checkoutId === '') {
+            return false;
+        }
+        if ($result['state'] === 'completed') {
+            // Guard the amount: Pay Hero reports what was actually billed,
+            // so a mismatched SUCCESS must not confirm the booking.
+            $paid = (float)($result['amount'] ?? 0);
+            if ($paid > 0 && abs($paid - (float)$payment['amount']) > 0.009) {
+                error_log('[PAYHERO] payment ' . (int)$payment['id'] . ' not accepted: paid ' . $paid . ' but ' . $payment['amount'] . ' was requested.');
+                $this->markFailed($checkoutId, 'AMOUNT', 'Paid ' . $paid . ' but ' . $payment['amount'] . ' was requested.', $result['raw']);
+                return false;
+            }
+            return $this->markCompleted($checkoutId, (string)($result['receipt'] ?? ''), $result['result_desc'] ?: 'M-Pesa payment received', $result['raw']);
+        }
+        if ($result['state'] === 'failed') {
+            $this->markFailed($checkoutId, $result['result_code'] !== '' ? $result['result_code'] : 'QUERY', $result['result_desc'] ?: 'The M-Pesa prompt was not completed.', $result['raw']);
+        }
+        return false;
+    }
+
+    /**
+     * Pay Hero prompts still waiting for an ending, swept by
+     * bin/reconcile-stk.php alongside the Daraja ones.
+     */
+    public function reconcilablePayHero(int $minutes = 120, int $limit = 100): array
+    {
+        $stmt = $this->db->prepare(
+            "SELECT * FROM payments
+             WHERE payment_method = 'stk'
+               AND gateway = 'payhero'
+               AND checkout_request_id IS NOT NULL
+               AND status = 'pending'
+               AND created_at > (NOW() - INTERVAL :minutes MINUTE)
+             ORDER BY created_at ASC LIMIT :lim"
+        );
+        $stmt->bindValue(':minutes', $minutes, PDO::PARAM_INT);
+        $stmt->bindValue(':lim', $limit, PDO::PARAM_INT);
+        $stmt->execute();
+        return $stmt->fetchAll();
+    }
+
+    /**
      * Side effects of a payment reaching 'completed': confirm a pending
      * booking and send the customer/admin notifications. Shared by the
      * callback, the status poller, the admin recheck and the reconcile
@@ -621,10 +694,11 @@ final class PaymentService
     }
 
     /**
-     * A pending Daraja prompt older than $minutes is dead: M-Pesa prompts
-     * live about a minute and stkquery would have given a real ending by
-     * then, so no payment can still complete it. Failing it honestly stops
-     * endless re-queries and lets the customer safely try again.
+     * A pending STK prompt older than $minutes is dead: M-Pesa prompts
+     * live about a minute and the gateway would have given a real ending
+     * by then, so no payment can still complete it. Failing it honestly
+     * stops endless re-queries and lets the customer safely try again.
+     * Covers Daraja and Pay Hero rows (same prompt lifetime on the phone).
      */
     public function expireStaleDarajaPending(int $minutes = 20): int
     {
@@ -632,7 +706,7 @@ final class PaymentService
             "UPDATE payments SET status = 'failed', result_code = 'EXPIRED',
                 result_desc = 'The M-Pesa prompt expired before the payment was confirmed.'
              WHERE payment_method = 'stk'
-               AND (gateway IS NULL OR gateway = '' OR gateway = 'daraja')
+               AND (gateway IS NULL OR gateway = '' OR gateway = 'daraja' OR gateway = 'payhero')
                AND status = 'pending'
                AND checkout_request_id IS NOT NULL
                AND created_at < (NOW() - INTERVAL :minutes MINUTE)"

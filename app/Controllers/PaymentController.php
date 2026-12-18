@@ -11,20 +11,22 @@ final class PaymentController
     }
 
     /**
-     * Which gateway sends the M-Pesa PIN prompt: 'kopokopo', 'daraja' or null
-     * when neither is usable. The admin picks under Settings > Payments;
-     * 'auto' prefers Kopo Kopo and falls back to Daraja when Kopo Kopo is
-     * not configured (the original behaviour).
+     * Which gateway sends the M-Pesa PIN prompt: 'kopokopo', 'daraja',
+     * 'payhero' or null when none is usable. The admin picks under
+     * Settings > Payments; 'auto' prefers Kopo Kopo, falls back to Daraja,
+     * then Pay Hero (the original order, Pay Hero added last).
      */
     private function promptProvider(): ?string
     {
         $kopoKopo = KopoKopoService::enabled();
         $daraja = $this->stkAvailable();
+        $payHero = PayHeroService::enabled();
 
         return match (setting('payments', 'stk_provider', 'auto')) {
             'kopokopo' => $kopoKopo ? 'kopokopo' : null,
             'daraja'   => $daraja ? 'daraja' : null,
-            default    => $kopoKopo ? 'kopokopo' : ($daraja ? 'daraja' : null),
+            'payhero'  => $payHero ? 'payhero' : null,
+            default    => $kopoKopo ? 'kopokopo' : ($daraja ? 'daraja' : ($payHero ? 'payhero' : null)),
         };
     }
 
@@ -85,7 +87,7 @@ final class PaymentController
         return ($payment['status'] ?? '') === 'failed'
             && !empty($payment['checkout_request_id'])
             && preg_match('/still|processing|pending/i', (string)($payment['result_desc'] ?? '')) === 1
-            && (time() - strtotime((string)($payment['created_at'] ?? 'now'))) < self::DARAJA_PROMPT_TTL;
+            && (time() - strtotime((string)($payment['created_at'] ?? 'now'))) < self::PROMPT_TTL;
     }
 
     /** Daraja keys present and not the .env.example placeholders. */
@@ -152,8 +154,8 @@ final class PaymentController
 
     /** Seconds before the customer may ask for a second PIN prompt. */
     private const PROMPT_COOLDOWN = 90;
-    /** A Daraja prompt older than this is dead: prompts live ~1 minute. */
-    private const DARAJA_PROMPT_TTL = 1200;
+    /** A prompt older than this is dead: M-Pesa prompts live ~1 minute. */
+    private const PROMPT_TTL = 1200;
 
     /**
      * Customer asks for the M-Pesa PIN prompt on their phone (deposit or
@@ -329,7 +331,7 @@ final class PaymentController
             } catch (Throwable $e) {
                 error_log('[MPESA STK PUSH ERROR] ' . $e->getMessage());
                 $paymentService->markRequestFailed($paymentId, 'Prompt could not be sent');
-                if ($pending && !empty($pending['checkout_request_id']) && $pendingAge < self::DARAJA_PROMPT_TTL) {
+                if ($pending && !empty($pending['checkout_request_id']) && $pendingAge < self::PROMPT_TTL) {
                     // M-Pesa refused the new prompt while it is still holding
                     // the earlier one ("still being processed"): keep the
                     // customer waiting on that prompt rather than dead-ending.
@@ -346,6 +348,105 @@ final class PaymentController
                     'message' => APP_ENV === 'production'
                         ? 'We could not send the M-Pesa prompt. Please try again in a moment.'
                         : 'M-Pesa error: ' . mb_substr($e->getMessage(), 0, 300),
+                ], 502);
+            }
+        }
+
+        if ($provider === 'payhero') {
+            // Same one-prompt-at-a-time rule as the other gateways: while a
+            // prompt is still open on the phone, hand it back instead of
+            // sending a second one that could double-charge the customer.
+            $pending = $paymentService->latestPendingPayHeroForBooking($bookingId);
+            $pendingAge = $pending ? time() - strtotime((string)$pending['created_at']) : 0;
+            $openPrompt = $pending && $pendingAge < self::PROMPT_COOLDOWN;
+            if ($pending && !$openPrompt && !empty($pending['checkout_request_id'])) {
+                // A row left by an earlier prompt (stale pending). Ask Pay
+                // Hero for the real ending before charging again: SUCCESS
+                // means the money already arrived and must never be
+                // re-billed; FAILED frees the slot honestly.
+                try {
+                    $qr = (new PayHeroService())->queryStatus((string)$pending['checkout_request_id']);
+                    if ($qr['state'] === 'completed') {
+                        if ($paymentService->applyPayHeroQueryResult($pending, $qr)) {
+                            $paymentService->afterCompleted((int)$pending['id']);
+                        }
+                        json_response(['success' => false, 'status' => 'paid', 'message' => 'This payment has already gone through. Refresh the page to see it.'], 409);
+                    }
+                    if ($qr['state'] === 'failed') {
+                        $paymentService->applyPayHeroQueryResult($pending, $qr);
+                    }
+                } catch (Throwable $e) {
+                    error_log('[PAYHERO RECHECK] ' . $e->getMessage());
+                }
+            }
+            if ($openPrompt) {
+                if (!empty($pending['checkout_request_id'])) {
+                    json_response([
+                        'success' => true,
+                        'resumed' => true,
+                        'payment_id' => (int)$pending['id'],
+                        'checkout_request_id' => (string)$pending['checkout_request_id'],
+                        'message' => 'A payment prompt was already sent to ' . $this->maskPhone((string)$pending['phone']) . '. Check the phone and enter your M-Pesa PIN.',
+                    ]);
+                }
+                // The previous send's answer was lost: the prompt may still
+                // be on the phone, so never send a second one. The page polls
+                // this payment by id until the callback catches up.
+                json_response([
+                    'success' => true,
+                    'uncertain' => true,
+                    'payment_id' => (int)$pending['id'],
+                    'message' => 'We are still checking the previous prompt. If it reached ' . $this->maskPhone((string)$pending['phone']) . ', enter your M-Pesa PIN.',
+                ]);
+            }
+
+            $paymentId = $paymentService->create($bookingId, $normalized, $amount, 'stk', null, $purpose, 'payhero');
+            try {
+                $result = (new PayHeroService())->stkPush(
+                    $normalized,
+                    (int)$amount,
+                    'BKH-' . $paymentId,
+                    trim((string)($booking['first_name'] ?? '') . ' ' . (string)($booking['last_name'] ?? ''))
+                );
+                $paymentService->attachCheckoutIds($paymentId, $result['reference'], $result['checkout_request_id']);
+                json_response([
+                    'success' => true,
+                    'payment_id' => $paymentId,
+                    'checkout_request_id' => $result['reference'],
+                    'message' => 'Check your phone and enter your M-Pesa PIN to pay ' . money($amount) . '.',
+                ]);
+            } catch (PayHeroSendUncertain $e) {
+                // Pay Hero may still have queued the prompt; without its
+                // reference we cannot poll it, but the callback still finds
+                // the row by our external_reference (BKH-{id}). Keep it
+                // pending, never claim failure.
+                error_log('[PAYHERO STK UNCERTAIN] booking ' . $bookingId . ': ' . $e->getMessage());
+                json_response([
+                    'success' => true,
+                    'uncertain' => true,
+                    'payment_id' => $paymentId,
+                    'message' => 'We could not confirm the prompt was sent. If it reached ' . $this->maskPhone($normalized) . ', enter your M-Pesa PIN and we will still record the payment. Otherwise try again in a moment.',
+                ]);
+            } catch (Throwable $e) {
+                error_log('[PAYHERO STK PUSH ERROR] ' . $e->getMessage());
+                $paymentService->markRequestFailed($paymentId, 'Prompt could not be sent');
+                if ($pending && !empty($pending['checkout_request_id']) && $pendingAge < self::PROMPT_TTL) {
+                    // Pay Hero refused the new prompt while it may still be
+                    // holding the earlier one: keep the customer waiting on
+                    // that prompt rather than dead-ending.
+                    json_response([
+                        'success' => true,
+                        'resumed' => true,
+                        'payment_id' => (int)$pending['id'],
+                        'checkout_request_id' => (string)$pending['checkout_request_id'],
+                        'message' => 'M-Pesa is still holding your previous prompt. If it reaches ' . $this->maskPhone((string)$pending['phone']) . ', enter your M-Pesa PIN and it will still count.',
+                    ]);
+                }
+                json_response([
+                    'success' => false,
+                    'message' => APP_ENV === 'production'
+                        ? 'We could not send the M-Pesa prompt. Please try again in a moment.'
+                        : 'Pay Hero error: ' . mb_substr($e->getMessage(), 0, 300),
                 ], 502);
             }
         }
@@ -544,7 +645,7 @@ final class PaymentController
                     $paymentService->markRequestFailed((int)$payment['id'], 'Prompt delivery could not be confirmed');
                     $payment = $paymentService->findById((int)$payment['id']) ?: $payment;
                 }
-            } elseif ($age > self::DARAJA_PROMPT_TTL && $payment['status'] === 'pending') {
+            } elseif ($age > self::PROMPT_TTL && $payment['status'] === 'pending') {
                 // A prompt this old can never complete (they live about a
                 // minute) yet Daraja never finalized it. Fail it honestly
                 // instead of waiting on a zombie forever.
@@ -564,6 +665,38 @@ final class PaymentController
                     error_log('[MPESA STATUS CHECK] ' . $e->getMessage());
                 }
                 $payment = $paymentService->findByCheckoutId((string)$payment['checkout_request_id']) ?: $payment;
+            }
+        } elseif ($payment['status'] === 'pending' && ($payment['gateway'] ?? '') === 'payhero') {
+            // Pay Hero equivalent of the Daraja re-check, with a simpler
+            // contract: QUEUED / SUCCESS / FAILED, and SUCCESS carries the
+            // M-Pesa receipt straight into the row.
+            $age = time() - strtotime((string)$payment['created_at']);
+            $sinceCheck = time() - strtotime((string)($payment['updated_at'] ?? $payment['created_at']));
+            if (empty($payment['checkout_request_id'])) {
+                // Uncertain send: nothing to query yet. The callback can
+                // still find the row by external_reference (BKH-{id}); if it
+                // never arrives the row ages out so the customer can retry.
+                if ($age > 900) {
+                    $paymentService->markRequestFailed((int)$payment['id'], 'Prompt delivery could not be confirmed');
+                    $payment = $paymentService->findById((int)$payment['id']) ?: $payment;
+                }
+            } elseif ($age > self::PROMPT_TTL) {
+                // A prompt this old can never complete (they live about a
+                // minute) yet Pay Hero never finalized it. Fail it honestly
+                // instead of waiting on a zombie forever.
+                $paymentService->expireStaleDarajaPending();
+                $payment = $paymentService->findById((int)$payment['id']) ?: $payment;
+            } elseif ($age >= 6 && $sinceCheck >= 5 && PayHeroService::configured()) {
+                $paymentService->touch((int)$payment['id']);
+                try {
+                    $result = (new PayHeroService())->queryStatus((string)$payment['checkout_request_id']);
+                    if ($paymentService->applyPayHeroQueryResult($payment, $result)) {
+                        $paymentService->afterCompleted((int)$payment['id']);
+                    }
+                } catch (Throwable $e) {
+                    error_log('[PAYHERO STATUS CHECK] ' . $e->getMessage());
+                }
+                $payment = $paymentService->findById((int)$payment['id']) ?: $payment;
             }
         }
 
@@ -778,5 +911,93 @@ final class PaymentController
         }
 
         json_response(['ResultCode' => 0, 'ResultDesc' => 'Accepted']);
+    }
+
+    /**
+     * Pay Hero posts the payment result here as
+     * {status:bool, response:{User_Reference, MPESA_Reference, ...}}.
+     * The body is unsigned, so it is never trusted for completion: it only
+     * tells us which payment to re-check, then the Basic-auth
+     * transaction-status endpoint supplies ground truth — the same
+     * discipline as the Kopo Kopo re-read, so a forged callback can neither
+     * fake a success nor kill a real pending payment.
+     */
+    public function payHeroCallback(): void
+    {
+        $raw = file_get_contents('php://input') ?: '';
+        error_log('[PAYHERO CALLBACK] ' . $raw);
+        $payload = json_decode($raw, true);
+        $response = is_array($payload) ? ($payload['response'] ?? null) : null;
+        if (!is_array($response)) {
+            json_response(['status' => 'ignored'], 200);
+        }
+
+        $paymentService = PaymentService::make();
+
+        // We sent external_reference "BKH-{payment_id}" when queueing the
+        // prompt; it comes back as User_Reference. That match also rescues
+        // sends whose answer was lost (no reference stored yet).
+        $payment = null;
+        $userRef = (string)($response['User_Reference'] ?? '');
+        if (preg_match('/^BKH-(\d+)$/', $userRef, $m)) {
+            $candidate = $paymentService->findById((int)$m[1]);
+            if ($candidate && ($candidate['gateway'] ?? '') === 'payhero') {
+                $payment = $candidate;
+            }
+        }
+        if (!$payment) {
+            // Not ours, or a dashboard test: accept so it is not retried.
+            json_response(['status' => 'ignored'], 200);
+        }
+
+        if (($payment['status'] ?? '') === 'completed') {
+            // Already confirmed via status polling; the callback may be the
+            // first to bring the M-Pesa receipt.
+            $receipt = trim((string)($response['MPESA_Reference'] ?? ''));
+            if ($receipt !== '') {
+                $paymentService->backfillReceipt((int)$payment['id'], $receipt);
+            }
+            json_response(['status' => 'ok'], 200);
+        }
+
+        // Decide what to ask Pay Hero about. Normally our stored reference
+        // (E8UWT7CLUW-style); for a lost send the callback's
+        // Transaction_Reference / MPESA_Reference doubles as a queryable
+        // reference per their docs, so attach it and query that.
+        $apiRef = (string)($payment['checkout_request_id'] ?? '');
+        if ($apiRef === '') {
+            $apiRef = (string)($response['Transaction_Reference'] ?? '');
+            if ($apiRef === '') {
+                $apiRef = (string)($response['MPESA_Reference'] ?? '');
+            }
+            if ($apiRef === '') {
+                error_log('[PAYHERO CALLBACK] payment ' . (int)$payment['id'] . ': no reference to verify with');
+                json_response(['status' => 'ignored'], 200);
+            }
+            $paymentService->attachCheckoutIds((int)$payment['id'], $apiRef, '');
+            $payment = $paymentService->findById((int)$payment['id']) ?: $payment;
+        }
+
+        try {
+            $result = (new PayHeroService())->queryStatus($apiRef);
+        } catch (Throwable $e) {
+            // Cannot verify right now: leave the row pending; the status
+            // poller and reconcile sweep will catch the ending instead.
+            error_log('[PAYHERO CALLBACK] status re-check failed: ' . $e->getMessage());
+            json_response(['status' => 'ok'], 200);
+        }
+
+        // Once the API confirms SUCCESS, the callback's MPESA_Reference can
+        // supply the receipt when the status answer did not carry one.
+        if ($result['state'] === 'completed' && (string)($result['receipt'] ?? '') === '') {
+            $result['receipt'] = trim((string)($response['MPESA_Reference'] ?? ''));
+        }
+        // The API-confirmed amount is checked inside applyPayHeroQueryResult
+        // via the result's amount field.
+        if ($paymentService->applyPayHeroQueryResult($payment, $result)) {
+            $paymentService->afterCompleted((int)$payment['id']);
+        }
+
+        json_response(['status' => 'ok'], 200);
     }
 }

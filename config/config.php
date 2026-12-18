@@ -85,6 +85,18 @@ define('KOPOKOPO_BASE_URL', rtrim(env('KOPOKOPO_BASE_URL', '') ?: 'https://sandb
 define('KOPOKOPO_CALLBACK_URL', env('KOPOKOPO_CALLBACK_URL', '') ?: APP_URL . '/payments/kopokopo/callback');
 
 // ---------------------------------------------------------------
+// Pay Hero Kenya — aggregated M-Pesa STK Push. Basic-auth API that
+// onboards individuals (no business registration needed); collections
+// land in the Pay Hero service wallet and are withdrawn to M-Pesa/bank.
+// Credentials stay in .env, never in the DB.
+// ---------------------------------------------------------------
+define('PAYHERO_USERNAME', env('PAYHERO_USERNAME', ''));
+define('PAYHERO_PASSWORD', env('PAYHERO_PASSWORD', ''));
+define('PAYHERO_CHANNEL_ID', env('PAYHERO_CHANNEL_ID', ''));
+define('PAYHERO_BASE_URL', rtrim(env('PAYHERO_BASE_URL', '') ?: 'https://backend.payhero.co.ke', '/'));
+define('PAYHERO_CALLBACK_URL', env('PAYHERO_CALLBACK_URL', '') ?: APP_URL . '/payments/payhero/callback');
+
+// ---------------------------------------------------------------
 // External Reviews — Google Business Profile + Tripadvisor
 // API secrets stay in .env. Public/profile identifiers live in MySQL settings.
 // ---------------------------------------------------------------

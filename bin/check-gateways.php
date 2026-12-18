@@ -62,6 +62,25 @@ if (!KopoKopoService::configured()) {
     }
 }
 
+// --- Pay Hero (aggregated M-Pesa STK Push) ----------------------------
+if (!PayHeroService::configured()) {
+    echo "SKIP  Pay Hero: PAYHERO_USERNAME / PAYHERO_PASSWORD / PAYHERO_CHANNEL_ID not all set\n";
+} else {
+    try {
+        // A well-formed Basic-auth header gets a 404 for a reference that
+        // does not exist; bad credentials get a 401. No money moves.
+        (new PayHeroService())->checkAuth();
+        echo 'OK    Pay Hero credentials accepted (' . PAYHERO_BASE_URL . ")\n";
+        echo '      Callback URL: ' . PAYHERO_CALLBACK_URL . "\n";
+        if (!str_starts_with(PAYHERO_CALLBACK_URL, 'https://')) {
+            echo "WARN  PAYHERO_CALLBACK_URL is not https; Pay Hero cannot reach it.\n";
+        }
+    } catch (Throwable $e) {
+        echo 'FAIL  Pay Hero: ' . $e->getMessage() . "\n";
+        $failed = true;
+    }
+}
+
 // --- M-Pesa Daraja (used when selected as the prompt provider) --------
 if (setting('payments', 'stk_provider', 'auto') === 'kopokopo') {
     echo "SKIP  M-Pesa Daraja: prompt provider is set to Kopo Kopo only\n";

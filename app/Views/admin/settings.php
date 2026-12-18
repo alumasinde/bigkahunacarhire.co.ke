@@ -376,11 +376,12 @@ $pxId = setting('meta_pixel', 'pixel_id');
     <div class="form-group">
       <label for="payments-provider">Send M-Pesa prompts through</label>
       <select id="payments-provider" name="settings[stk_provider]">
-        <option value="auto" <?= $stkProvider === 'auto' ? 'selected' : '' ?>>Automatic (Kopo Kopo if set up, otherwise Daraja)</option>
+        <option value="auto" <?= $stkProvider === 'auto' ? 'selected' : '' ?>>Automatic (first gateway that is set up: Kopo Kopo, Daraja, then Pay Hero)</option>
         <option value="kopokopo" <?= $stkProvider === 'kopokopo' ? 'selected' : '' ?>>Kopo Kopo only</option>
         <option value="daraja" <?= $stkProvider === 'daraja' ? 'selected' : '' ?>>Safaricom Daraja (STK) only</option>
+        <option value="payhero" <?= $stkProvider === 'payhero' ? 'selected' : '' ?>>Pay Hero only</option>
       </select>
-      <small style="color:var(--color-text-faint);">Both gateways produce the same M-Pesa PIN prompt on the customer's phone. Pick the one your credentials are for; Automatic uses Kopo Kopo when it is set up and falls back to Daraja.</small>
+      <small style="color:var(--color-text-faint);">All gateways produce the same M-Pesa PIN prompt on the customer's phone. Pick the one your credentials are for; Automatic uses the first configured gateway in order: Kopo Kopo, Daraja, then Pay Hero.</small>
     </div>
 
     <div class="form-group">
@@ -433,6 +434,34 @@ $pxId = setting('meta_pixel', 'pixel_id');
     </div>
     <button type="submit" class="btn btn-primary"><i class="fa-solid fa-floppy-disk"></i> Save Daraja STK</button>
   </form>
+
+  <?php
+    $payHeroChecks = [
+        'PAYHERO_USERNAME'  => PAYHERO_USERNAME !== '',
+        'PAYHERO_PASSWORD'  => PAYHERO_PASSWORD !== '',
+        'PAYHERO_CHANNEL_ID' => PAYHERO_CHANNEL_ID !== '',
+    ];
+    $payHeroReady = !in_array(false, $payHeroChecks, true);
+    $payHeroCallback = PAYHERO_CALLBACK_URL;
+  ?>
+  <hr style="margin:28px 0;border:0;border-top:1px solid var(--color-border, #e2e1dc);">
+  <h3 style="margin:0 0 6px;">Pay Hero (aggregated M-Pesa)</h3>
+  <div class="settings-security-note">
+    <i class="fa-solid <?= $payHeroReady ? 'fa-circle-check' : 'fa-triangle-exclamation' ?>"></i>
+    <span>
+      <strong><?= $payHeroReady ? 'Pay Hero credentials are set' : 'Pay Hero is not set up yet' ?></strong>.
+      Sign up at <code>app.payhero.co.ke</code>, copy your API username, API password and payment
+      channel ID (Payment Channels &gt; My Payment Channels) into <code>.env</code> as
+      <?php foreach ($payHeroChecks as $name => $ok): ?>
+        <code><?= $name ?></code> <?= $ok ? 'set' : '<strong>missing</strong>' ?>;
+      <?php endforeach; ?>
+      Callback URL to register on the channel: <code><?= e($payHeroCallback) ?></code>
+      <?php if (!str_starts_with($payHeroCallback, 'https://')): ?>
+        <strong>Pay Hero needs a public https callback; on this address payments stay pending until the status check catches up.</strong>
+      <?php endif; ?>
+      Collections land in your Pay Hero service wallet; withdraw to M-Pesa/bank from their dashboard.
+    </span>
+  </div>
 
   <?php $manualReady = PaymentController::manualAvailable(); $manualType = setting('mpesa', 'manual_type', 'phone'); $manualNumber = setting('mpesa', 'manual_recipient_phone', ''); ?>
   <hr style="margin:28px 0;border:0;border-top:1px solid var(--color-border, #e2e1dc);">

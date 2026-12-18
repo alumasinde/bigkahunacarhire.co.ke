@@ -69,6 +69,7 @@ $routes = [
     'GET /payments/{checkoutId}/status' => ['PaymentController', 'status'],
     'POST /mpesa/callback'           => ['PaymentController', 'callback'],
     'POST /payments/kopokopo/callback' => ['PaymentController', 'kopoKopoCallback'],
+    'POST /payments/payhero/callback' => ['PaymentController', 'payHeroCallback'],
     'GET /webhooks/whatsapp'       => ['WhatsAppController', 'webhook'],
     'POST /webhooks/whatsapp'      => ['WhatsAppController', 'webhook'],
     'GET /contact'                   => ['ContactController', 'index'],
